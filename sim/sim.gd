@@ -8,21 +8,24 @@ extends RefCounted
 ## Toute l'architecture repose sur ça : sérialisation triviale, accéléré
 ## gratuit, sim hors-écran de la colonie abandonnée (3.5), tests headless.
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
-## Fréquence de simulation. Le framerate n'a aucune influence dessus.
-const TICKS_PER_SECOND := 10
-
-## Une journée de jeu = 4 minutes réelles à vitesse x1.
-## À x10, une journée passe en 24 secondes.
-const TICKS_PER_DAY := TICKS_PER_SECOND * 60 * 4
+## Les constantes de temps vivent dans Clock : les besoins en ont besoin
+## sans avoir à connaître Sim.
 
 ## Nombre de pawns à la création d'une partie (Jalon 1).
-const INITIAL_PAWNS := 5
+const INITIAL_PAWNS := 100
 
 ## Cadence de re-décision d'un pawn au repos : il ne réévalue pas 10 fois
 ## par seconde. C'est le point d'accroche des buckets (C2) au Jalon 3.
 const IDLE_RETRY_TICKS := 5
+
+## Repousse des baies. Une tentative tous les REGROW_INTERVAL ticks, tant
+## que la carte n'est pas saturée. Volontairement bête : c'est un
+## régulateur pour que le proto tienne dans la durée, pas de l'écologie.
+## La culture (lot 1c) le remplacera.
+const REGROW_INTERVAL := 200
+const BERRY_PER_TILES := 100
 
 var world_seed: int = 0
 var tick_count: int = 0
@@ -53,13 +56,49 @@ func setup(p_seed: int, w: int, h: int) -> void:
 
 
 ## Un pas de simulation.
-## Lot 1b : besoins paresseux et scoring d'actions remplaceront _wander().
 func tick() -> void:
 	tick_count += 1
+	_regrow()
 	for p in pawns:
-		if not p.is_moving() and (tick_count + p.id) % IDLE_RETRY_TICKS == 0:
-			_wander(p)
-		p.step_movement(map)
+		_tick_pawn(p)
+
+
+## Trois états mutuellement exclusifs, dans l'ordre de priorité : occupé
+## sur place, en déplacement, disponible. Un pawn disponible ne redécide
+## qu'un tick sur IDLE_RETRY_TICKS — et le décalage par `id` étale les
+## décisions au lieu de les grouper. C'est le point d'accroche des
+## buckets (C2) au Jalon 3.
+func _tick_pawn(p: Pawn) -> void:
+	if p.busy_ticks > 0:
+		p.busy_ticks -= 1
+		if p.busy_ticks == 0:
+			Action.complete(p, tick_count)
+		return
+
+	if p.is_moving():
+		# Arrivée = un pas qui a abouti ET qui a vidé le chemin. Un trajet
+		# avorté (obstacle apparu) ne compte pas : le pawn redécidera.
+		if p.step_movement(map) and not p.is_moving():
+			Action.arrive(p, map, tick_count)
+		return
+
+	if (tick_count + p.id) % IDLE_RETRY_TICKS == 0:
+		Action.decide(p, map, pathfinder, rng, tick_count)
+
+
+func _regrow() -> void:
+	if tick_count % REGROW_INTERVAL != 0:
+		return
+	@warning_ignore("integer_division")
+	var cap := map.tiles.size() / BERRY_PER_TILES
+	if map.count_res(Tiles.Res.BERRY) >= cap:
+		return
+	for _attempt in 32:
+		var x := rng.randi_range(0, map.width - 1)
+		var y := rng.randi_range(0, map.height - 1)
+		if map.tile_at(x, y) == Tiles.Type.GRASS and map.res_at(x, y) == Tiles.Res.NONE:
+			map.set_res(x, y, Tiles.Res.BERRY)
+			return
 
 
 ## Avancer de plusieurs ticks d'un coup (accéléré, rattrapage, sim abstraite).
@@ -77,16 +116,12 @@ func spawn_pawn() -> Pawn:
 	var t := _random_walkable_tile()
 	p.x = map.x_of(t)
 	p.y = map.y_of(t)
+	# Des besoins échelonnés à la naissance : sinon des pawns créés au même
+	# tick avec les mêmes pentes mangent et dorment en choeur pour toujours.
+	for k in Needs.COUNT:
+		p.needs.set_value(k, rng.randf_range(0.45, 1.0), tick_count)
 	pawns.append(p)
 	return p
-
-
-## ÉCHAFAUDAGE (lot 1a) : faute d'IA, un pawn au repos part vers une tuile
-## marchable au hasard. Il n'existe que pour prouver que le déplacement
-## fonctionne. À SUPPRIMER au lot 1b, remplacé par le scoring d'actions.
-func _wander(p: Pawn) -> void:
-	var t := _random_walkable_tile()
-	p.follow(pathfinder.find_path(map, p.x, p.y, map.x_of(t), map.y_of(t)))
 
 
 ## Tirage aléatoire d'abord (quasi toujours suffisant), balayage exhaustif
@@ -108,19 +143,15 @@ func _random_walkable_tile() -> int:
 # --- Temps dérivé (aucun état stocké) ----------------------------------
 
 func day() -> int:
-	# Division entière volontaire : on veut le numéro de jour, pas une fraction.
-	@warning_ignore("integer_division")
-	return tick_count / TICKS_PER_DAY
+	return Clock.day_of(tick_count)
 
 
 func day_fraction() -> float:
-	return float(tick_count % TICKS_PER_DAY) / float(TICKS_PER_DAY)
+	return Clock.fraction_of(tick_count)
 
 
 func clock_string() -> String:
-	var minutes := int(day_fraction() * 1440.0)
-	@warning_ignore("integer_division")
-	return "%02d:%02d" % [minutes / 60, minutes % 60]
+	return Clock.string_of(tick_count)
 
 
 # --- Sérialisation -----------------------------------------------------

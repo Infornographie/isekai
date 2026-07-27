@@ -12,8 +12,8 @@
 |---|---|
 | **Dernière mise à jour** | 2026-07-27 |
 | **Phase actuelle** | Production — prototypage |
-| **Jalon en cours** | Jalon 1 (proto 0 : « est-ce que ça a l'air vivant ? ») — lot 1a en cours |
-| **Prochaine action** | Lot 1b : besoins paresseux, IA utilitaire, actions manger/dormir |
+| **Jalon en cours** | Jalon 1 (proto 0 : « est-ce que ça a l'air vivant ? ») — lot 1b en cours |
+| **Prochaine action** | Lot 1c : ressources, stock, file de jobs avec réservation, désignations |
 
 ---
 
@@ -51,6 +51,11 @@
 | D19 | Noms de classe courts par défaut, préfixe seulement en cas de collision réelle | Le préfixe systématique est un impôt permanent pour un problème occasionnel ; Godot n'occupe ni `Pawn`, ni `Job`, ni `Need` |
 | D20 | `AStarGrid2D` du moteur plutôt qu'un A* maison | C'est un `RefCounted` : aucune violation de C1, et écrire le nôtre serait du sport, pas du travail |
 | D21 | Les pawns ne se bloquent jamais entre eux ; superposition réglée côté rendu | La collision entre agents apporte des interblocages et un coût de recalcul au pire moment (Jalon 3), sans servir P1 ni P4 |
+| D22 | Constantes de temps extraites dans `Clock` | Les besoins en ont besoin sans connaître `Sim` ; une référence cyclique entre `class_name` est un piège GDScript |
+| D23 | Besoin = valeur + pente + tick de référence, jamais décrémenté | Coût nul par tick (C2) ; manger et dormir se modélisent en changeant la pente, sans code d'exception |
+| D24 | Le score plancher de la flânerie EST le seuil de déclenchement | Un besoin mobilise le pawn quand il vaut plus cher que de ne rien faire ; aucun seuil magique à régler ailleurs |
+| D25 | `nav_version` distincte de `version` sur `SimMap` | Cueillir une baie repeint une tuile sans changer le passage ; sinon chaque repas reconstruit la grille A* |
+| D26 | Aucune action ne peut immobiliser un pawn : repli ordonné sur les candidates suivantes | Une cible disparue ou inatteignable doit coûter un changement d'avis, jamais un blocage définitif |
 
 ---
 

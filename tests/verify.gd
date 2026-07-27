@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Vérification des Jalons 0 et 1a, sans ouvrir de fenêtre :
+## Vérification des Jalons 0, 1a et 1b, sans ouvrir de fenêtre :
 ##   godot --headless --path . --script tests/verify.gd
 ##
 ## Ces tests tournent sans rendu — c'est précisément ce que C1 achète.
@@ -21,6 +21,13 @@ func _initialize() -> void:
 	_test_pawns_places()
 	_test_pawns_bougent()
 	_test_pawns_restent_marchables()
+	_test_besoins_decroissent()
+	_test_besoins_paresseux()
+	_test_pawn_affame_mange()
+	_test_pawn_epuise_dort()
+	_test_baie_disputee()
+	_test_pawn_sans_nourriture_ne_gele_pas()
+	_test_baies_repoussent()
 
 	print("=== %s ===" % ("TOUT PASSE" if _failures == 0 else "%d ÉCHEC(S)" % _failures))
 	quit(_failures)
@@ -59,8 +66,8 @@ func _test_tick_avance() -> void:
 	var t0 := s.tick_count
 	s.tick()
 	check("tick() avance l'horloge", s.tick_count == t0 + 1)
-	s.advance(Sim.TICKS_PER_DAY)
-	check("une journée = %d ticks" % Sim.TICKS_PER_DAY, s.day() == 1,
+	s.advance(Clock.TICKS_PER_DAY)
+	check("une journée = %d ticks" % Clock.TICKS_PER_DAY, s.day() == 1,
 		"jour=%d tick=%d" % [s.day(), s.tick_count])
 
 
@@ -155,3 +162,103 @@ func _test_pawns_restent_marchables() -> void:
 			if not s.map.is_walkable(p.x, p.y):
 				faults += 1
 	check("aucun pawn ne quitte les tuiles marchables", faults == 0, "%d fautes" % faults)
+
+func _test_besoins_decroissent() -> void:
+	var n := Needs.new()
+	n.reset(0)
+	check("un besoin neuf est comblé", is_equal_approx(n.value(Needs.Kind.FOOD, 0), 1.0))
+	check("un besoin décroît", n.value(Needs.Kind.FOOD, Clock.TICKS_PER_DAY / 2) < 0.6)
+	check("un besoin ne passe jamais sous zéro",
+		n.value(Needs.Kind.FOOD, Clock.TICKS_PER_DAY * 10) == 0.0)
+
+
+## Le cœur de C2 : la valeur ne dépend que du tick de lecture, jamais du
+## nombre de fois qu'on l'a lue en chemin.
+func _test_besoins_paresseux() -> void:
+	var a := Needs.new()
+	var b := Needs.new()
+	a.reset(0)
+	b.reset(0)
+	for t in 500:
+		b.value(Needs.Kind.REST, t)
+	check("lire un besoin ne le modifie pas",
+		a.value(Needs.Kind.REST, 500) == b.value(Needs.Kind.REST, 500))
+
+
+func _test_pawn_affame_mange() -> void:
+	var s := _make(9)
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
+	# Une baie sous ses pieds : on teste la décision, pas le pathfinding.
+	s.map.set_res(p.x, p.y, Tiles.Res.BERRY)
+	s.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS + 2)
+	check("un pawn affamé mange", p.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9,
+		"faim=%.2f" % p.needs.value(Needs.Kind.FOOD, s.tick_count))
+	check("la baie mangée disparaît de la carte",
+		s.map.res_at(p.x, p.y) != Tiles.Res.BERRY)
+
+
+func _test_pawn_epuise_dort() -> void:
+	var s := _make(13)
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.REST, 0.05, s.tick_count)
+	s.advance(Sim.IDLE_RETRY_TICKS + 2)
+	check("un pawn épuisé s'endort", p.intent == Action.Kind.SLEEP and p.busy_ticks > 0)
+	var before := p.needs.value(Needs.Kind.REST, s.tick_count)
+	s.advance(200)
+	check("dormir remonte le repos", p.needs.value(Needs.Kind.REST, s.tick_count) > before)
+
+
+## Deux pawns, une seule baie : le perdant doit renoncer proprement, pas
+## manger du vide. C'est ce cas qui justifiera la réservation au lot 1c.
+func _test_baie_disputee() -> void:
+	var s := _make(17)
+	var a: Pawn = s.pawns[0]
+	var b: Pawn = s.pawns[1]
+	b.x = a.x
+	b.y = a.y
+	s.map.set_res(a.x, a.y, Tiles.Res.BERRY)
+	a.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
+	b.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
+	s.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS * 2 + 2)
+	var fed := 0
+	if a.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9:
+		fed += 1
+	if b.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9:
+		fed += 1
+	check("une baie ne nourrit qu'un seul pawn", fed == 1, "%d rassasiés" % fed)
+
+
+## Régression du lot 1b : une action impossible ne doit jamais figer un
+## pawn. Fenêtre volontairement plus courte que REGROW_INTERVAL, pour que
+## la repousse ne vienne pas sauver le test à la place du repli.
+func _test_pawn_sans_nourriture_ne_gele_pas() -> void:
+	var s := _make(23)
+	for i in s.map.resources.size():
+		if s.map.resources[i] == Tiles.Res.BERRY:
+			s.map.set_res(s.map.x_of(i), s.map.y_of(i), Tiles.Res.NONE)
+
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 0.0, s.tick_count)
+	var start := Vector2i(p.x, p.y)
+	s.advance(150)
+	check("un pawn affamé sans nourriture se rabat sur autre chose",
+		Vector2i(p.x, p.y) != start)
+
+
+func _test_baies_repoussent() -> void:
+	var s := _make(29)
+	for i in s.map.resources.size():
+		if s.map.resources[i] == Tiles.Res.BERRY:
+			s.map.set_res(s.map.x_of(i), s.map.y_of(i), Tiles.Res.NONE)
+	check("carte vidée", s.map.count_res(Tiles.Res.BERRY) == 0)
+
+	s.advance(Sim.REGROW_INTERVAL * 12)
+	check("les baies repoussent", s.map.count_res(Tiles.Res.BERRY) > 0,
+		"%d baies" % s.map.count_res(Tiles.Res.BERRY))
+
+	s.advance(Sim.REGROW_INTERVAL * 400)
+	@warning_ignore("integer_division")
+	var cap := s.map.tiles.size() / Sim.BERRY_PER_TILES
+	check("la repousse est plafonnée", s.map.count_res(Tiles.Res.BERRY) <= cap,
+		"%d baies pour un plafond de %d" % [s.map.count_res(Tiles.Res.BERRY), cap])

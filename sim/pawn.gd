@@ -14,6 +14,19 @@ var id: int = 0
 var x: int = 0
 var y: int = 0
 
+var needs := Needs.new()
+
+## Intention en cours. La VALEUR appartient au catalogue (`Action.Kind`,
+## dont NONE vaut 0) ; Pawn ne fait que la transporter. Il ne référence
+## pas `Action` : sinon les deux fichiers se pointeraient mutuellement.
+var intent: int = 0
+
+## Tuile visée, -1 si aucune.
+var target: int = -1
+
+## Ticks restants de la phase sur place (manger, dormir).
+var busy_ticks: int = 0
+
 var path := PackedInt32Array()
 var path_i: int = 0
 var move_ticks: int = 0
@@ -28,6 +41,20 @@ func stop() -> void:
 	path_i = 0
 	move_ticks = 0
 
+
+## Le pawn est disponible pour une nouvelle décision.
+func is_idle() -> bool:
+	return busy_ticks == 0 and not is_moving()
+
+
+## Abandon complet : trajet, intention, cible. Ne touche pas aux besoins —
+## une intention qui s'annule ne remet pas l'estomac à zéro.
+func abandon() -> void:
+	stop()
+	intent = 0
+	target = -1
+	busy_ticks = 0
+	
 
 ## Assigne un chemin déjà calculé (tuile de départ exclue).
 func follow(p_path: PackedInt32Array) -> void:
@@ -67,7 +94,12 @@ func step_movement(map: SimMap) -> bool:
 # --- Sérialisation -----------------------------------------------------
 
 func to_dict() -> Dictionary:
-	return {"id": id, "x": x, "y": y, "path": path, "pi": path_i, "mt": move_ticks}
+	return {
+		"id": id, "x": x, "y": y,
+		"path": path, "pi": path_i, "mt": move_ticks,
+		"needs": needs.to_dict(),
+		"in": intent, "tg": target, "bt": busy_ticks,
+	}
 
 
 static func from_dict(d: Dictionary) -> Pawn:
@@ -78,4 +110,8 @@ static func from_dict(d: Dictionary) -> Pawn:
 	p.path = d["path"]
 	p.path_i = int(d["pi"])
 	p.move_ticks = int(d["mt"])
+	p.needs = Needs.from_dict(d["needs"])
+	p.intent = int(d["in"])
+	p.target = int(d["tg"])
+	p.busy_ticks = int(d["bt"])
 	return p

@@ -14,6 +14,8 @@ const COLOR_TREE := Color("2b5223")
 const COLOR_BERRY := Color("a8425c")
 const COLOR_PAWN := Color("e8d8a0")
 const COLOR_PAWN_EDGE := Color("221f1c")
+const COLOR_PAWN_EATING := Color("d68f4a")
+const COLOR_PAWN_SLEEPING := Color("59668f")
 const PAWN_PX := 5
 
 ## Décalage sub-tuile pour que deux pawns sur la même case restent
@@ -52,7 +54,7 @@ func _draw() -> void:
 	for p in sim.pawns:
 		var pos := _pawn_position(p) * TILE_PX + centering + _jitter(p.id)
 		draw_rect(Rect2(pos - Vector2.ONE, size + Vector2(2, 2)), COLOR_PAWN_EDGE)
-		draw_rect(Rect2(pos, size), COLOR_PAWN)
+		draw_rect(Rect2(pos, size), _pawn_color(p))
 
 
 ## Le terrain est statique : on ne reconstruit la texture que si la carte
@@ -108,3 +110,15 @@ func _pawn_position(p: Pawn) -> Vector2:
 func _jitter(id: int) -> Vector2:
 	var a := float(id) * GOLDEN_ANGLE
 	return Vector2(cos(a), sin(a)) * JITTER_PX
+
+
+## Lecture d'état, pas décoration : un carré orange mange, un carré bleu
+## dort. C'est le seul moyen de vérifier l'IA à l'œil nu tant qu'il n'y a
+## pas d'interface.
+func _pawn_color(p: Pawn) -> Color:
+	match p.intent:
+		Action.Kind.EAT:
+			return COLOR_PAWN_EATING if p.busy_ticks > 0 else COLOR_PAWN
+		Action.Kind.SLEEP:
+			return COLOR_PAWN_SLEEPING
+	return COLOR_PAWN

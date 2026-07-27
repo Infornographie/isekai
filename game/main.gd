@@ -74,7 +74,7 @@ func _center_camera() -> void:
 func _process(delta: float) -> void:
 	var speed: float = SPEEDS[speed_index]
 	if speed > 0.0:
-		var step := 1.0 / float(Sim.TICKS_PER_SECOND)
+		var step := 1.0 / float(Clock.TICKS_PER_SECOND)
 		_accumulator += delta * speed
 
 		var n := 0
@@ -92,6 +92,18 @@ func _process(delta: float) -> void:
 
 
 func _update_hud() -> void:
+	var min_food := 1.0
+	var min_rest := 1.0
+	var eating := 0
+	var asleep := 0
+	for p in sim.pawns:
+		min_food = minf(min_food, p.needs.value(Needs.Kind.FOOD, sim.tick_count))
+		min_rest = minf(min_rest, p.needs.value(Needs.Kind.REST, sim.tick_count))
+		if p.intent == Action.Kind.EAT and p.busy_ticks > 0:
+			eating += 1
+		elif p.intent == Action.Kind.SLEEP:
+			asleep += 1
+
 	hud.text = "\n".join([
 		"Tick %d   Day %d   %s   %s   %d FPS" % [
 			sim.tick_count, sim.day(), sim.clock_string(),
@@ -100,6 +112,9 @@ func _update_hud() -> void:
 		"seed %d   %dx%d   %d pawns   %d trees   %d berries" % [
 			sim.world_seed, sim.map.width, sim.map.height,
 			sim.pawns.size(), _tree_count, _berry_count
+		],
+		"lowest food %d%%   lowest rest %d%%   %d eating   %d asleep" % [
+			int(min_food * 100.0), int(min_rest * 100.0), eating, asleep
 		],
 		"",
 		"[Space] pause   [1/2/3] speed   [S] save   [L] load",

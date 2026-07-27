@@ -36,7 +36,7 @@ func find_path(map: SimMap, from_x: int, from_y: int, to_x: int, to_y: int) -> P
 ## entière et la reconstruit. Acceptable au proto ; à remplacer par une
 ## mise à jour ponctuelle du point quand on abattra des arbres en masse.
 func _ensure_grid(map: SimMap) -> void:
-	if _grid != null and _map == map and _version == map.version:
+	if _grid != null and _map == map and _version == map.nav_version:
 		return
 
 	_grid = AStarGrid2D.new()
@@ -54,4 +54,4 @@ func _ensure_grid(map: SimMap) -> void:
 				_grid.set_point_solid(Vector2i(x, y))
 
 	_map = map
-	_version = map.version
+	_version = map.nav_version

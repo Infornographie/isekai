@@ -29,26 +29,32 @@
 
 **Objectif :** valider que regarder des pawns autonomes est intéressant.
 
-### Lot 1a — Déplacement `en cours`
+### Lot 1a — Déplacement `fait`
 - [x] Structure `Pawn` (données pures) + sérialisation
 - [x] Pathfinding A* sur grille (`AStarGrid2D`)
 - [x] Rendu des pawns avec interpolation entre tuiles
-- [ ] Validé à l'écran
+- [x] Validé à l'écran
 
-### Lot 1b — Besoins et décision `à faire`
-- [ ] Besoins : faim, sommeil (calcul paresseux, cf. C2)
-- [ ] IA utilitaire : scoring des actions disponibles, prise de la meilleure
-- [ ] Actions manger / dormir
-- [ ] **Supprimer l'échafaudage `Sim._wander()`** (dette du lot 1a)
+### Lot 1b — Besoins et décision `en cours`
+- [x] Besoins : faim, sommeil (calcul paresseux, cf. C2)
+- [x] IA utilitaire : scoring des actions disponibles, prise de la meilleure
+- [x] Actions manger / dormir
+- [x] Suppression de l'échafaudage `Sim._wander()` (dette du lot 1a)
+- [x] Repli ordonné quand une action ne peut pas démarrer
+- [x] Repousse des baies et désynchronisation des besoins à la naissance
+- [ ] Validé à l'écran
 
 ### Lot 1c — Travail `à faire`
 - [ ] Ressources : bois, nourriture, stock
 - [ ] File de jobs globale avec réservation
+- [ ] **Réservation des cibles** : deux pawns peuvent viser la même baie (dette du lot 1b)
+- [ ] **Culture en remplacement de la repousse aléatoire** (dette du lot 1b)
 - [ ] Job récolter
 - [ ] Désignations : le joueur peint une intention
 
 ### Lot 1d — Vie `à faire`
 - [ ] Jobs construire, cuisiner
+- [ ] **Lits** : on dort sur place depuis le lot 1b
 - [ ] Cycle jour/nuit visible
 
 **Critère de succès : regarder l'écran deux minutes sans rien faire et trouver ça intéressant.**
@@ -81,6 +87,7 @@
 - [ ] Formation : un pawn peut apprendre d'un autre
 - [ ] Équipes / assignation de rôles
 - [ ] Invalidation ponctuelle du `Pathfinder` au lieu de la reconstruction complète (dette du lot 1a)
+- [ ] Index spatial en remplacement de `SimMap.nearest_res` (balayage complet, dette du lot 1b)
 
 **Critère de succès :** à 50 pawns, la gestion ressemble à un métier différent de celle à 15.
 
