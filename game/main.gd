@@ -24,9 +24,20 @@ var speed_index := 1
 var _last_running_speed := 1
 var _accumulator := 0.0
 var _status := ""
-var _tree_count := 0
-var _berry_count := 0
 
+enum Brush { HARVEST = 0, BED = 1 }
+const BRUSH_LABELS := ["harvest", "bed"]
+
+var _brush := Brush.HARVEST
+var _dragging := false
+var _drag_designate := true  # true = on peint, false = on efface
+
+
+func _tile_at_mouse() -> Vector2i:
+	var local := renderer.get_local_mouse_position()
+	var tx := int(local.x) / SimRenderer.TILE_PX
+	var ty := int(local.y) / SimRenderer.TILE_PX
+	return Vector2i(tx, ty)
 
 func _ready() -> void:
 	renderer = SimRenderer.new()
@@ -53,10 +64,51 @@ func _attach(s: Sim) -> void:
 	sim = s
 	renderer.sim = s
 	renderer.queue_redraw()
-	_tree_count = s.map.count_res(Tiles.Res.TREE)
-	_berry_count = s.map.count_res(Tiles.Res.BERRY)
 	_accumulator = 0.0
 	_center_camera()
+	renderer.designations = s.map.designations
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null:
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_dragging = true
+				_drag_designate = true
+				_apply_brush()
+			else:
+				_dragging = false
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				_dragging = true
+				_drag_designate = false
+				_apply_brush()
+			else:
+				_dragging = false
+		return
+
+	var mm := event as InputEventMouseMotion
+	if mm != null and _dragging:
+		_apply_brush()
+
+
+func _apply_brush() -> void:
+	var t := _tile_at_mouse()
+	if not sim.map.in_bounds(t.x, t.y):
+		return
+	match _brush:
+		Brush.HARVEST:
+			if _drag_designate:
+				sim.designate(t.x, t.y)
+			else:
+				sim.undesignate(t.x, t.y)
+		Brush.BED:
+			if _drag_designate:
+				sim.place_blueprint(Building.Kind.BED, t.x, t.y)
+			else:
+				sim.remove_blueprint(t.x, t.y)
+	renderer.queue_redraw()
 
 
 func _center_camera() -> void:
@@ -96,29 +148,40 @@ func _update_hud() -> void:
 	var min_rest := 1.0
 	var eating := 0
 	var asleep := 0
+	var foraging := 0
 	for p in sim.pawns:
 		min_food = minf(min_food, p.needs.value(Needs.Kind.FOOD, sim.tick_count))
 		min_rest = minf(min_rest, p.needs.value(Needs.Kind.REST, sim.tick_count))
-		if p.intent == Action.Kind.EAT and p.busy_ticks > 0:
-			eating += 1
-		elif p.intent == Action.Kind.SLEEP:
-			asleep += 1
+		match p.intent:
+			Action.Kind.EAT:
+				if p.busy_ticks > 0:
+					eating += 1
+			Action.Kind.SLEEP:
+				asleep += 1
+			Action.Kind.FORAGE:
+				foraging += 1
 
 	hud.text = "\n".join([
 		"Tick %d   Day %d   %s   %s   %d FPS" % [
 			sim.tick_count, sim.day(), sim.clock_string(),
 			SPEED_LABELS[speed_index], Engine.get_frames_per_second()
 		],
-		"seed %d   %dx%d   %d pawns   %d trees   %d berries" % [
-			sim.world_seed, sim.map.width, sim.map.height,
-			sim.pawns.size(), _tree_count, _berry_count
+		"seed %d   %dx%d   %d pawns" % [
+			sim.world_seed, sim.map.width, sim.map.height, sim.pawns.size()
 		],
-		"lowest food %d%%   lowest rest %d%%   %d eating   %d asleep" % [
-			int(min_food * 100.0), int(min_rest * 100.0), eating, asleep
+		"stock: %d food   %d wood   jobs: %d free / %d taken   %d beds" % [
+			int(sim.stock.get(Sim.R_FOOD, 0)),
+			int(sim.stock.get(Sim.R_WOOD, 0)),
+			_free_jobs(), sim.board.jobs.size() - _free_jobs(),
+			sim.buildings.count_built(Building.Kind.BED),
+		],
+		"lowest food %d%%   lowest rest %d%%   %d eating   %d foraging   %d asleep" % [
+			int(min_food * 100.0), int(min_rest * 100.0), eating, foraging, asleep
 		],
 		"",
 		"[Space] pause   [1/2/3] speed   [S] save   [L] load",
 		"[N] new map   [T] save/load self-test",
+		"[LMB] apply   [RMB] cancel   [B] brush: %s" % BRUSH_LABELS[_brush],
 		_status,
 	])
 
@@ -149,7 +212,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_new_sim(randi())
 		KEY_T:
 			_self_test()
-
+		KEY_B:
+			_brush = Brush.BED if _brush == Brush.HARVEST else Brush.HARVEST
 
 func _set_speed(i: int) -> void:
 	speed_index = i
@@ -197,3 +261,10 @@ func _self_test() -> void:
 		_status = "Self-test OK: state restored exactly (checksum %d)." % before
 	else:
 		_status = "SELF-TEST FAILED: reloaded state differs."
+
+func _free_jobs() -> int:
+	var n := 0
+	for j in sim.board.jobs:
+		if j.is_free():
+			n += 1
+	return n

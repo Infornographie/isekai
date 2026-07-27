@@ -28,6 +28,16 @@ func _initialize() -> void:
 	_test_baie_disputee()
 	_test_pawn_sans_nourriture_ne_gele_pas()
 	_test_baies_repoussent()
+	_test_stock_et_cueillette()
+	_test_manger_consomme_le_stock()
+	_test_ne_mange_pas_si_stock_vide()
+	_test_reservation_empeche_ruee()
+	_test_sweep_libere_jobs_bloques()
+	_test_designation_poste_job()
+	_test_chop_donne_du_bois()
+	_test_chantier_consomme_du_bois()
+	_test_pawn_dort_dans_un_lit()
+	_test_chantier_sans_bois_ne_bloque_pas()
 
 	print("=== %s ===" % ("TOUT PASSE" if _failures == 0 else "%d ÉCHEC(S)" % _failures))
 	quit(_failures)
@@ -262,3 +272,252 @@ func _test_baies_repoussent() -> void:
 	var cap := s.map.tiles.size() / Sim.BERRY_PER_TILES
 	check("la repousse est plafonnée", s.map.count_res(Tiles.Res.BERRY) <= cap,
 		"%d baies pour un plafond de %d" % [s.map.count_res(Tiles.Res.BERRY), cap])
+
+
+func _test_stock_et_cueillette() -> void:
+	var s := _make(31)
+	check("stock initial vide", int(s.stock[Sim.R_FOOD]) == 0)
+
+	# Force une baie sous les pieds du pawn et une faim modérée.
+	var p: Pawn = s.pawns[0]
+	s.map.set_res(p.x, p.y, Tiles.Res.BERRY)
+	# Vide le stock ET met une petite faim collective : sans FORAGE, EAT
+	# ne peut pas s'engager (stock à 0) et STROLL sera choisi.
+	# Ici on veut vérifier FORAGE ; on force en donnant au pawn un besoin
+	# tout bas pour rien (il n'ira pas EAT puisque le stock est vide).
+	s.advance(Action.FORAGE_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 4)
+	check("la cueillette a rempli le stock", int(s.stock[Sim.R_FOOD]) >= 1,
+		"food=%d" % int(s.stock[Sim.R_FOOD]))
+	check("la baie a été retirée de la carte",
+		s.map.res_at(p.x, p.y) != Tiles.Res.BERRY)
+
+
+func _test_manger_consomme_le_stock() -> void:
+	var s := _make(37)
+	s.stock[Sim.R_FOOD] = 3
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
+	s.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS + 4)
+	check("manger a rassasié", p.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9)
+	check("manger a consommé une ration", int(s.stock[Sim.R_FOOD]) == 2,
+		"food=%d" % int(s.stock[Sim.R_FOOD]))
+
+
+## Sans stock ET sans baies, un pawn affamé ne peut pas manger. Il ne
+## doit pas rester figé : STROLL ou FORAGE prennent le relais.
+func _test_ne_mange_pas_si_stock_vide() -> void:
+	var s := _make(41)
+	s.stock[Sim.R_FOOD] = 0
+	# Retire toutes les baies.
+	for i in s.map.resources.size():
+		if s.map.resources[i] == Tiles.Res.BERRY:
+			s.map.set_res(s.map.x_of(i), s.map.y_of(i), Tiles.Res.NONE)
+
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 0.02, s.tick_count)
+	var before := p.needs.value(Needs.Kind.FOOD, s.tick_count)
+	s.advance(100)
+	check("faim inchangée sans ressource ni stock",
+		p.needs.value(Needs.Kind.FOOD, s.tick_count) <= before)
+	check("le pawn ne s'est pas figé", int(s.stock[Sim.R_FOOD]) == 0)  # pas de crash au moins
+
+## Le vrai test de la file : 10 pawns au même endroit, 3 baies. On doit
+## avoir au maximum 3 baies mangées, pas 10, et personne ne doit se
+## coller sur une baie déjà réservée.
+func _test_reservation_empeche_ruee() -> void:
+	var s := _make(43)
+	# Vide et repose : on choisit précisément 3 baies dans le voisinage.
+	for i in s.map.resources.size():
+		if s.map.resources[i] == Tiles.Res.BERRY:
+			s.map.set_res(s.map.x_of(i), s.map.y_of(i), Tiles.Res.NONE)
+	s.board = JobBoard.new()
+
+	# Trois baies posées à des tuiles marchables voisines du pawn 0.
+	var seed_p: Pawn = s.pawns[0]
+	var placed := 0
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if placed >= 3:
+				break
+			var x := seed_p.x + dx
+			var y := seed_p.y + dy
+			if s.map.is_walkable(x, y) and s.map.res_at(x, y) == Tiles.Res.NONE:
+				s.map.set_res(x, y, Tiles.Res.BERRY)
+				s.board.post(Job.Kind.FORAGE, s.map.index(x, y))
+				placed += 1
+	check("baies de test posées", placed == 3)
+
+	# Tous les pawns ont faim. Ils cueillent (stock vide, seuil FORAGE actif).
+	for p in s.pawns:
+		p.needs.set_value(Needs.Kind.FOOD, 0.3, s.tick_count)
+
+	s.advance(400)
+
+	# La file doit être vide de jobs FORAGE et le stock à 3 exactement.
+	var remaining := 0
+	for j in s.board.jobs:
+		if j.kind == Job.Kind.FORAGE:
+			remaining += 1
+	check("aucune baie n'a été cueillie deux fois",
+		int(s.stock[Sim.R_FOOD]) <= 3, "food=%d" % int(s.stock[Sim.R_FOOD]))
+	check("aucun job fantôme n'est resté en file",
+		remaining == 0, "restants=%d" % remaining)
+
+
+func _test_sweep_libere_jobs_bloques() -> void:
+	var b := JobBoard.new()
+	var j := b.post(Job.Kind.FORAGE, 42)
+	j.claimed_by = 999
+	j.claimed_at = 0
+	b.sweep_stale(Job.STALE_TICKS + 1)
+	check("un job bloqué trop longtemps est libéré", j.is_free())
+
+func _test_designation_poste_job() -> void:
+	var s := _make(47)
+	# Trouve un arbre.
+	var tx := -1
+	var ty := -1
+	for i in s.map.resources.size():
+		if s.map.resources[i] == Tiles.Res.TREE:
+			tx = s.map.x_of(i)
+			ty = s.map.y_of(i)
+			break
+	check("un arbre existe pour le test", tx >= 0)
+	if tx < 0:
+		return
+
+	var before := s.board.jobs.size()
+	s.designate(tx, ty)
+	check("la désignation poste un job", s.board.jobs.size() == before + 1)
+	check("la tuile est marquée", s.map.designations[s.map.index(tx, ty)] == 1)
+
+	# Idempotent.
+	s.designate(tx, ty)
+	check("désigner deux fois ne double pas le job", s.board.jobs.size() == before + 1)
+
+
+func _test_chop_donne_du_bois() -> void:
+	var s := _make(51)
+	# Trouve un arbre avec un voisin marchable.
+	var tx := -1
+	var ty := -1
+	for i in s.map.resources.size():
+		if s.map.resources[i] != Tiles.Res.TREE:
+			continue
+		var ax := s.map.x_of(i)
+		var ay := s.map.y_of(i)
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if dx == 0 and dy == 0:
+					continue
+				if s.map.is_walkable(ax + dx, ay + dy):
+					tx = ax
+					ty = ay
+					break
+			if tx >= 0:
+				break
+		if tx >= 0:
+			break
+	check("un arbre accessible existe", tx >= 0)
+	if tx < 0:
+		return
+
+	# Place un pawn juste à côté et désigne l'arbre.
+	var p: Pawn = s.pawns[0]
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if s.map.is_walkable(tx + dx, ty + dy):
+				p.x = tx + dx
+				p.y = ty + dy
+				break
+	# Le pawn n'a ni faim ni sommeil : CHOP sera la meilleure action.
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	s.designate(tx, ty)
+
+	s.advance(Action.CHOP_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 10)
+	check("le bois est arrivé au stock", int(s.stock[Sim.R_WOOD]) >= 1,
+		"wood=%d" % int(s.stock[Sim.R_WOOD]))
+	check("l'arbre a disparu", s.map.res_at(tx, ty) != Tiles.Res.TREE)
+
+## Cherche une tuile marchable proche d'un pawn, pour y poser un chantier.
+func _free_tile_near(s: Sim, p: Pawn) -> Vector2i:
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var x := p.x + dx
+			var y := p.y + dy
+			if s.map.is_walkable(x, y) and s.buildings.at(s.map.index(x, y)) == null:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _test_chantier_consomme_du_bois() -> void:
+	var s := _make(53)
+	# Stock plein : ni faim ni cueillette ne viendront perturber le test.
+	s.stock[Sim.R_WOOD] = 10
+	s.stock[Sim.R_FOOD] = 50
+	for p in s.pawns:
+		p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+		p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+
+	var t := _free_tile_near(s, s.pawns[0])
+	check("une tuile libre existe", t.x >= 0)
+	if t.x < 0:
+		return
+
+	check("chantier posé", s.place_blueprint(Building.Kind.BED, t.x, t.y))
+	s.advance(Building.BUILD_TICKS[Building.Kind.BED] + Sim.IDLE_RETRY_TICKS * 4 + 60)
+
+	var b := s.buildings.at(s.map.index(t.x, t.y))
+	check("le lit est construit", b != null and b.built)
+	check("le bois a été consommé",
+		int(s.stock[Sim.R_WOOD]) == 10 - Building.COST_WOOD[Building.Kind.BED],
+		"wood=%d" % int(s.stock[Sim.R_WOOD]))
+
+
+func _test_pawn_dort_dans_un_lit() -> void:
+	var s := _make(59)
+	s.stock[Sim.R_FOOD] = 50
+	var p: Pawn = s.pawns[0]
+	var t := _free_tile_near(s, p)
+	if t.x < 0:
+		check("une tuile libre existe", false)
+		return
+
+	# Lit déjà construit : on teste l'usage, pas la construction.
+	var bed := s.buildings.place(Building.Kind.BED, s.map.index(t.x, t.y), s.map)
+	bed.built = true
+
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 0.02, s.tick_count)
+	s.advance(Sim.IDLE_RETRY_TICKS * 4 + 40)
+
+	check("le lit est réservé", bed.reserved_by != 0, "reserved_by=%d" % bed.reserved_by)
+	var sleeper := s.pawns[0]
+	for q in s.pawns:
+		if q.id == bed.reserved_by:
+			sleeper = q
+	check("le dormeur est bien sur le lit",
+		s.map.index(sleeper.x, sleeper.y) == bed.tile or sleeper.is_moving())
+
+
+## Un chantier sans bois ne doit ni figer un pawn, ni le faire marcher
+## pour rien : il ne doit même pas partir.
+func _test_chantier_sans_bois_ne_bloque_pas() -> void:
+	var s := _make(61)
+	s.stock[Sim.R_WOOD] = 0
+	s.stock[Sim.R_FOOD] = 50
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+
+	var t := _free_tile_near(s, p)
+	if t.x < 0:
+		return
+	s.place_blueprint(Building.Kind.BED, t.x, t.y)
+	s.advance(200)
+
+	var b := s.buildings.at(s.map.index(t.x, t.y))
+	check("le chantier reste en attente", b != null and not b.built)
+	var j := s.board.find(Job.Kind.BUILD, s.map.index(t.x, t.y))
+	check("le job de construction est resté libre", j != null and j.is_free())

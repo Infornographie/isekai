@@ -16,6 +16,12 @@ const COLOR_PAWN := Color("e8d8a0")
 const COLOR_PAWN_EDGE := Color("221f1c")
 const COLOR_PAWN_EATING := Color("d68f4a")
 const COLOR_PAWN_SLEEPING := Color("59668f")
+const COLOR_PAWN_FORAGING := Color("6ba43a")
+const COLOR_PAWN_CHOPPING := Color("a08050")
+const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
+const COLOR_PAWN_BUILDING := Color("c9b458")
+const COLOR_BED := Color("8a6a4f")
+const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
 const PAWN_PX := 5
 
 ## Décalage sub-tuile pour que deux pawns sur la même case restent
@@ -30,6 +36,9 @@ var _terrain_tex: ImageTexture = null
 var _terrain_map: SimMap = null
 var _terrain_version: int = -1
 
+## Tuiles désignées par le joueur, lues depuis la sim. Le rendu les
+## surligne — la sim ne s'en sert pas visuellement.
+var designations: PackedByteArray
 
 func _ready() -> void:
 	# Pixels nets : on affiche une image de 1 px par tuile, agrandie.
@@ -48,6 +57,21 @@ func _draw() -> void:
 	_ensure_terrain()
 	if _terrain_tex != null:
 		draw_texture_rect(_terrain_tex, Rect2(Vector2.ZERO, world_size()), false)
+
+	# Surlignage des désignations.
+	if designations.size() == sim.map.tiles.size():
+		for i in designations.size():
+			if designations[i] != 0:
+				var dx := float(sim.map.x_of(i)) * TILE_PX
+				var dy := float(sim.map.y_of(i)) * TILE_PX
+				draw_rect(Rect2(dx, dy, TILE_PX, TILE_PX), COLOR_DESIGNATION)
+
+	# Bâtiments : chantier en transparent, fini en plein.
+	for b in sim.buildings.all:
+		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
+		var by := float(sim.map.y_of(b.tile)) * TILE_PX
+		var r := Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2)
+		draw_rect(r, COLOR_BED if b.built else COLOR_BLUEPRINT)
 
 	var size := Vector2(PAWN_PX, PAWN_PX)
 	var centering := Vector2.ONE * ((TILE_PX - PAWN_PX) * 0.5)
@@ -121,4 +145,10 @@ func _pawn_color(p: Pawn) -> Color:
 			return COLOR_PAWN_EATING if p.busy_ticks > 0 else COLOR_PAWN
 		Action.Kind.SLEEP:
 			return COLOR_PAWN_SLEEPING
+		Action.Kind.FORAGE:
+			return COLOR_PAWN_FORAGING
+		Action.Kind.CHOP:
+			return COLOR_PAWN_CHOPPING
+		Action.Kind.BUILD:
+			return COLOR_PAWN_BUILDING
 	return COLOR_PAWN

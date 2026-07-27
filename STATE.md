@@ -12,8 +12,8 @@
 |---|---|
 | **Dernière mise à jour** | 2026-07-27 |
 | **Phase actuelle** | Production — prototypage |
-| **Jalon en cours** | Jalon 1 (proto 0 : « est-ce que ça a l'air vivant ? ») — lot 1b en cours |
-| **Prochaine action** | Lot 1c : ressources, stock, file de jobs avec réservation, désignations |
+| **Jalon en cours** | Jalon 1 (proto 0) — lot 1d.i en cours |
+| **Prochaine action** | Lot 1d.ii : feu de camp et cuisine |
 
 ---
 
@@ -56,6 +56,12 @@
 | D24 | Le score plancher de la flânerie EST le seuil de déclenchement | Un besoin mobilise le pawn quand il vaut plus cher que de ne rien faire ; aucun seuil magique à régler ailleurs |
 | D25 | `nav_version` distincte de `version` sur `SimMap` | Cueillir une baie repeint une tuile sans changer le passage ; sinon chaque repas reconstruit la grille A* |
 | D26 | Aucune action ne peut immobiliser un pawn : repli ordonné sur les candidates suivantes | Une cible disparue ou inatteignable doit coûter un changement d'avis, jamais un blocage définitif |
+| D27 | `Action` reçoit `Sim` complet ; `sim.gd` référence `Action`, l'inverse passe par un paramètre typé | La contrainte du 1b (référence cyclique GDScript) tombe dès qu'un objet est passé plutôt qu'importé — bien moins coûteux que de propager stock/rng/pathfinder à chaque signature |
+| D28 | La file de jobs est LA source d'intentions localisées ; `Action` n'appelle plus `nearest_res` | Un seul mécanisme d'attribution, réservation intégrée, index spatial repoussé au moment où il servira vraiment |
+| D29 | Réservation "molle" avec libération automatique après STALE_TICKS | Tolérer les bugs d'IA sans les masquer ; préférable à un log que personne ne lit |
+| D30 | Les baies s'auto-postent ; les arbres ne se postent que par désignation du joueur | Deux régimes : survie automatique, production manuelle — le joueur ne micromanage pas la nourriture mais choisit où couper |
+| D31 | Un bâtiment est un chantier tant qu'il n'est pas `built` ; le coût est prélevé au début du travail, pas à la pose | Poser un plan doit être gratuit et réversible ; c'est le travail qui engage les ressources |
+| D32 | Vérification des moyens à la réservation du job, pas à l'arrivée | Un pawn ne traverse pas la carte pour découvrir qu'il manque du bois ; le repli du D26 joue immédiatement |
 
 ---
 

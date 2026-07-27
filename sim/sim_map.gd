@@ -14,6 +14,11 @@ var height: int = 0
 var tiles := PackedByteArray()
 var resources := PackedByteArray()
 
+## 1 si la tuile est désignée par le joueur, 0 sinon. Stocker ça ici et
+## pas dans un objet séparé parce que c'est par tuile, sérialisé avec la
+## carte, et utilisé par la file de jobs — même logique que `resources`.
+var designations := PackedByteArray()
+
 ## Incrémenté à chaque modification visible. Le rendu s'en sert pour savoir
 ## s'il doit reconstruire sa texture, au lieu de la refaire chaque frame.
 var version: int = 0
@@ -34,8 +39,10 @@ func resize(w: int, h: int) -> void:
 	height = h
 	tiles.resize(w * h)
 	resources.resize(w * h)
+	designations.resize(w * h)
 	tiles.fill(Tiles.Type.GRASS)
 	resources.fill(Tiles.Res.NONE)
+	designations.fill(0)
 	version += 1
 	nav_version += 1
 
@@ -142,28 +149,6 @@ func count_res(res: int) -> int:
 			n += 1
 	return n
 
-## Ressource la plus proche à vol d'oiseau, ou -1. La distance n'est pas
-## celle du chemin : le pawn peut viser une baie de l'autre côté d'un lac.
-## Le calcul de chemin échouera, il redécidera. Pas de quoi payer un A*
-## par candidat.
-##
-## DETTE (nommée) : balayage complet de la carte. Indolore à 6144 tuiles
-## et 5 pawns, intenable à 100. La file de jobs (lot 1c) puis un index
-## spatial (Jalon 3) le remplaceront.
-func nearest_res(res: int, from_x: int, from_y: int) -> int:
-	var best := -1
-	var best_d := 1 << 30
-	for i in resources.size():
-		if resources[i] != res:
-			continue
-		var dx := x_of(i) - from_x
-		var dy := y_of(i) - from_y
-		var d := dx * dx + dy * dy
-		if d < best_d:
-			best_d = d
-			best = i
-	return best
-
 
 # --- Sérialisation -----------------------------------------------------
 
@@ -173,6 +158,7 @@ func to_dict() -> Dictionary:
 		"h": height,
 		"tiles": tiles,
 		"res": resources,
+		"desig": designations,
 	}
 
 
@@ -182,6 +168,11 @@ static func from_dict(d: Dictionary) -> SimMap:
 	m.height = int(d["h"])
 	m.tiles = d["tiles"]
 	m.resources = d["res"]
+	if d.has("desig"):
+		m.designations = d["desig"]
+	else:
+		m.designations.resize(m.width * m.height)
+		m.designations.fill(0)
 	m.version = 1
 	m.nav_version = 1
 	return m

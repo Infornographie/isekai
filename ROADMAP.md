@@ -42,20 +42,49 @@
 - [x] Suppression de l'échafaudage `Sim._wander()` (dette du lot 1a)
 - [x] Repli ordonné quand une action ne peut pas démarrer
 - [x] Repousse des baies et désynchronisation des besoins à la naissance
-- [ ] Validé à l'écran
+- [x] Validé à l'écran
 
-### Lot 1c — Travail `à faire`
-- [ ] Ressources : bois, nourriture, stock
-- [ ] File de jobs globale avec réservation
-- [ ] **Réservation des cibles** : deux pawns peuvent viser la même baie (dette du lot 1b)
-- [ ] **Culture en remplacement de la repousse aléatoire** (dette du lot 1b)
-- [ ] Job récolter
-- [ ] Désignations : le joueur peint une intention
+### Lot 1c — Travail `en cours`
 
-### Lot 1d — Vie `à faire`
-- [ ] Jobs construire, cuisiner
-- [ ] **Lits** : on dort sur place depuis le lot 1b
-- [ ] Cycle jour/nuit visible
+**1c.i — Ressources et stock `fait`**
+- [x] Stock global (nourriture, bois) sur Sim, sérialisé
+- [x] Action `FORAGE` : récolter une baie et déposer au stock
+- [x] Manger consomme au stock, plus sur la carte
+- [x] HUD affiche le stock
+
+**1c.ii — File de jobs et bûcheronnage `fait`**
+- [x] File de jobs globale avec réservation
+- [x] `FORAGE` passe par la file (fin des ruées)
+- [x] Balayage périodique des jobs bloqués
+- [x] Job « couper du bois »
+
+**1c.iii — Désignations `fait`**
+- [x] Le joueur peint une zone (clic gauche) / annule (clic droit)
+- [x] Les jobs correspondants entrent dans la file
+- [x] Surlignage visuel des tuiles désignées
+- [x] Validé à l'écran
+
+**Culture des baies** — devenue optionnelle : la repousse automatique du lot 1b tient à 5-50 pawns. Reportée au Jalon 2 ou 3 si le stock devient insuffisant à grande échelle.
+
+### Lot 1d — Vie `en cours`
+
+**1d.i — Construction et lits `fait`**
+- [x] Bâtiments persistants (chantier → construit), sérialisés
+- [x] Job « construire », coût en bois prélevé au début du travail
+- [x] Pinceau de construction (`B`), pose et annulation
+- [x] Lits : réservation, sommeil deux fois plus rapide
+- [x] Validé à l'écran
+
+**1d.ii — Cuisine `à faire`**
+- [ ] Feu de camp constructible
+- [ ] Job « cuisiner » : rations brutes → repas
+- [ ] Manger un repas rassasie mieux que du brut
+
+**1d.iii — Jour et nuit `à faire`**
+- [ ] Cycle jour/nuit visible au rendu
+- [ ] Le sommeil suit la nuit plutôt que la seule fatigue
+
+**Démolition d'un bâtiment fini ne rend pas le bois** — récupération partielle à voir au Jalon 3 avec la logistique.
 
 **Critère de succès : regarder l'écran deux minutes sans rien faire et trouver ça intéressant.**
 
@@ -87,7 +116,7 @@
 - [ ] Formation : un pawn peut apprendre d'un autre
 - [ ] Équipes / assignation de rôles
 - [ ] Invalidation ponctuelle du `Pathfinder` au lieu de la reconstruction complète (dette du lot 1a)
-- [ ] Index spatial en remplacement de `SimMap.nearest_res` (balayage complet, dette du lot 1b)
+- [ ] Index spatial DANS la file de jobs si elle grossit trop (le scan carte a été résolu au lot 1c.ii)
 
 **Critère de succès :** à 50 pawns, la gestion ressemble à un métier différent de celle à 15.
 

@@ -27,6 +27,13 @@ var target: int = -1
 ## Ticks restants de la phase sur place (manger, dormir).
 var busy_ticks: int = 0
 
+## Job en cours, 0 si aucun. C'est un id de JobBoard, pas de Job — la file
+## reste maître de l'objet, le pawn n'en porte qu'une clef.
+var job_id: int = 0
+
+## Bâtiment réservé (lit), 0 si aucun. Comme job_id : une clef, pas l'objet.
+var bed_id: int = 0
+
 var path := PackedInt32Array()
 var path_i: int = 0
 var move_ticks: int = 0
@@ -47,14 +54,16 @@ func is_idle() -> bool:
 	return busy_ticks == 0 and not is_moving()
 
 
-## Abandon complet : trajet, intention, cible. Ne touche pas aux besoins —
-## une intention qui s'annule ne remet pas l'estomac à zéro.
 func abandon() -> void:
 	stop()
 	intent = 0
 	target = -1
 	busy_ticks = 0
-	
+	# La libération dans la file et le registre est de la responsabilité
+	# de l'appelant (il connaît le sim). Ici on efface les clefs locales.
+	job_id = 0
+	bed_id = 0
+
 
 ## Assigne un chemin déjà calculé (tuile de départ exclue).
 func follow(p_path: PackedInt32Array) -> void:
@@ -99,6 +108,7 @@ func to_dict() -> Dictionary:
 		"path": path, "pi": path_i, "mt": move_ticks,
 		"needs": needs.to_dict(),
 		"in": intent, "tg": target, "bt": busy_ticks,
+		"job": job_id, "bed": bed_id,
 	}
 
 
@@ -114,4 +124,6 @@ static func from_dict(d: Dictionary) -> Pawn:
 	p.intent = int(d["in"])
 	p.target = int(d["tg"])
 	p.busy_ticks = int(d["bt"])
+	p.job_id = int(d.get("job", 0))
+	p.bed_id = int(d.get("bed", 0))
 	return p

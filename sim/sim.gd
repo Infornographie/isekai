@@ -8,13 +8,13 @@ extends RefCounted
 ## Toute l'architecture repose sur ça : sérialisation triviale, accéléré
 ## gratuit, sim hors-écran de la colonie abandonnée (3.5), tests headless.
 
-const SAVE_VERSION := 3
+const SAVE_VERSION := 7
 
 ## Les constantes de temps vivent dans Clock : les besoins en ont besoin
 ## sans avoir à connaître Sim.
 
 ## Nombre de pawns à la création d'une partie (Jalon 1).
-const INITIAL_PAWNS := 100
+const INITIAL_PAWNS := 5
 
 ## Cadence de re-décision d'un pawn au repos : il ne réévalue pas 10 fois
 ## par seconde. C'est le point d'accroche des buckets (C2) au Jalon 3.
@@ -27,6 +27,15 @@ const IDLE_RETRY_TICKS := 5
 const REGROW_INTERVAL := 200
 const BERRY_PER_TILES := 100
 
+## Balayage rare : libère les jobs bloqués et poste les jobs manquants
+## pour les ressources apparues (repousse, chargement d'ancienne save).
+const BOARD_SWEEP_INTERVAL := 100
+
+## Clefs du stock. Deux constantes, deux ressources : on est au proto (D13).
+## Le jour où il y en a dix, elles vivront ailleurs.
+const R_WOOD := "wood"
+const R_FOOD := "food"
+
 var world_seed: int = 0
 var tick_count: int = 0
 var map: SimMap = null
@@ -36,6 +45,13 @@ var map: SimMap = null
 var rng := RandomNumberGenerator.new()
 
 var pawns: Array[Pawn] = []
+
+## Stock global de la colonie. Volontairement plat : pas de coffres, pas
+## de zones, pas d'objet Stockpile. La logistique spatiale est du Jalon 3.
+var stock := {R_WOOD: 0, R_FOOD: 0}
+var board := JobBoard.new()
+var buildings := Buildings.new()
+
 var _next_pawn_id: int = 1
 
 ## Cache, jamais sérialisé : il se reconstruit depuis la carte.
@@ -51,6 +67,12 @@ func setup(p_seed: int, w: int, h: int) -> void:
 	map.generate(p_seed)
 	pawns.clear()
 	_next_pawn_id = 1
+	stock = {R_WOOD: 0, R_FOOD: 0}
+	board = JobBoard.new()
+	buildings = Buildings.new()
+	# Poste les jobs de cueillette pour toutes les baies présentes à la
+	# création. Les futures repousses seront postées à la volée.
+	_post_forage_jobs_for_map()
 	for _i in INITIAL_PAWNS:
 		spawn_pawn()
 
@@ -59,6 +81,8 @@ func setup(p_seed: int, w: int, h: int) -> void:
 func tick() -> void:
 	tick_count += 1
 	_regrow()
+	if tick_count % BOARD_SWEEP_INTERVAL == 0:
+		board.sweep_stale(tick_count)
 	for p in pawns:
 		_tick_pawn(p)
 
@@ -72,18 +96,16 @@ func _tick_pawn(p: Pawn) -> void:
 	if p.busy_ticks > 0:
 		p.busy_ticks -= 1
 		if p.busy_ticks == 0:
-			Action.complete(p, tick_count)
+			Action.complete(p, self)
 		return
 
 	if p.is_moving():
-		# Arrivée = un pas qui a abouti ET qui a vidé le chemin. Un trajet
-		# avorté (obstacle apparu) ne compte pas : le pawn redécidera.
 		if p.step_movement(map) and not p.is_moving():
-			Action.arrive(p, map, tick_count)
+			Action.arrive(p, self)
 		return
 
 	if (tick_count + p.id) % IDLE_RETRY_TICKS == 0:
-		Action.decide(p, map, pathfinder, rng, tick_count)
+		Action.decide(p, self)
 
 
 func _regrow() -> void:
@@ -98,14 +120,72 @@ func _regrow() -> void:
 		var y := rng.randi_range(0, map.height - 1)
 		if map.tile_at(x, y) == Tiles.Type.GRASS and map.res_at(x, y) == Tiles.Res.NONE:
 			map.set_res(x, y, Tiles.Res.BERRY)
+			board.post(Job.Kind.FORAGE, map.index(x, y))
 			return
 
+## Utilisé au démarrage et après un chargement : synchronise la file avec
+## l'état de la carte. `post` est idempotent, on peut le rappeler sans
+## risque de doublon.
+func _post_forage_jobs_for_map() -> void:
+	for i in map.resources.size():
+		if map.resources[i] == Tiles.Res.BERRY:
+			board.post(Job.Kind.FORAGE, i)
 
-## Avancer de plusieurs ticks d'un coup (accéléré, rattrapage, sim abstraite).
-func advance(n: int) -> void:
-	for _i in n:
-		tick()
+## Le joueur désigne une tuile. Si elle contient une ressource récoltable
+## qui n'a pas encore de job, on en poste un. Idempotent.
+func designate(x: int, y: int) -> void:
+	if not map.in_bounds(x, y):
+		return
+	var i := map.index(x, y)
+	if map.designations[i] != 0:
+		return
+	map.designations[i] = 1
 
+	var res := map.res_at(x, y)
+	if res == Tiles.Res.TREE:
+		board.post(Job.Kind.CHOP, i)
+	elif res == Tiles.Res.BERRY:
+		board.post(Job.Kind.FORAGE, i)
+
+
+## Annule la désignation. Le job reste en file s'il n'a pas encore été
+## réclamé — on le laisse finir si un pawn est déjà en route.
+func undesignate(x: int, y: int) -> void:
+	if not map.in_bounds(x, y):
+		return
+	map.designations[map.index(x, y)] = 0
+
+## Pose un chantier et poste le job de construction correspondant.
+## Le bois n'est pas prélevé ici : il le sera au moment où un pawn se met
+## réellement au travail. Poser un plan ne coûte rien.
+func place_blueprint(kind: int, x: int, y: int) -> bool:
+	if not map.in_bounds(x, y):
+		return false
+	var i := map.index(x, y)
+	var b := buildings.place(kind, i, map)
+	if b == null:
+		return false
+	board.post(Job.Kind.BUILD, i)
+	return true
+
+
+## Annule un chantier. Un chantier déjà réservé par un pawn est laissé
+## tranquille : il finira. Un bâtiment terminé se démolit (le bois est
+## perdu — pas de récupération au proto).
+func remove_blueprint(x: int, y: int) -> void:
+	if not map.in_bounds(x, y):
+		return
+	var i := map.index(x, y)
+	var b := buildings.at(i)
+	if b == null:
+		return
+	if not b.built:
+		var j := board.find(Job.Kind.BUILD, i)
+		if j != null:
+			if not j.is_free():
+				return
+			board.complete(j.id)
+	buildings.remove(i)
 
 # --- Pawns -------------------------------------------------------------
 
@@ -169,6 +249,9 @@ func to_dict() -> Dictionary:
 		"map": map.to_dict(),
 		"pawns": ps,
 		"next_id": _next_pawn_id,
+		"stock": stock,
+		"board": board.to_dict(),
+		"buildings": buildings.to_dict(),
 	}
 
 
@@ -183,6 +266,9 @@ static func from_dict(d: Dictionary) -> Sim:
 	s.rng.state = int(d["rng_state"])
 	s.map = SimMap.from_dict(d["map"])
 	s._next_pawn_id = int(d["next_id"])
+	s.stock = d["stock"]
+	s.board = JobBoard.from_dict(d["board"])
+	s.buildings = Buildings.from_dict(d["buildings"])
 	for pd in d["pawns"]:
 		s.pawns.append(Pawn.from_dict(pd))
 	return s
