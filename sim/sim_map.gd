@@ -40,6 +40,16 @@ func index(x: int, y: int) -> int:
 	return y * width + x
 
 
+## Inverses de index(). La division entière est volontaire.
+func x_of(i: int) -> int:
+	return i % width
+
+
+func y_of(i: int) -> int:
+	@warning_ignore("integer_division")
+	return i / width
+	
+
 func in_bounds(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < width and y < height
 

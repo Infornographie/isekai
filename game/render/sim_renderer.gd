@@ -12,6 +12,15 @@ const COLOR_GRASS := Color("55803f")
 const COLOR_ROCK := Color("6f6a66")
 const COLOR_TREE := Color("2b5223")
 const COLOR_BERRY := Color("a8425c")
+const COLOR_PAWN := Color("e8d8a0")
+const COLOR_PAWN_EDGE := Color("221f1c")
+const PAWN_PX := 5
+
+## Décalage sub-tuile pour que deux pawns sur la même case restent
+## distinguables. L'angle d'or écarte au maximum les identifiants
+## consécutifs : les pawns 1, 2 et 3 se posent aux trois coins opposés.
+const JITTER_PX := 1.5
+const GOLDEN_ANGLE := 2.399963
 
 var sim: Sim = null
 
@@ -38,8 +47,12 @@ func _draw() -> void:
 	if _terrain_tex != null:
 		draw_texture_rect(_terrain_tex, Rect2(Vector2.ZERO, world_size()), false)
 
-	# Jalon 1 : les pawns se dessineront ici, par-dessus le terrain.
-	# for p in sim.pawns: draw_rect(...)
+	var size := Vector2(PAWN_PX, PAWN_PX)
+	var centering := Vector2.ONE * ((TILE_PX - PAWN_PX) * 0.5)
+	for p in sim.pawns:
+		var pos := _pawn_position(p) * TILE_PX + centering + _jitter(p.id)
+		draw_rect(Rect2(pos - Vector2.ONE, size + Vector2(2, 2)), COLOR_PAWN_EDGE)
+		draw_rect(Rect2(pos, size), COLOR_PAWN)
 
 
 ## Le terrain est statique : on ne reconstruit la texture que si la carte
@@ -75,3 +88,23 @@ func _color_for(tile_type: int, res: int) -> Color:
 			return COLOR_ROCK
 		_:
 			return COLOR_GRASS
+
+
+## Position en tuiles, fractionnaire : on interpole entre la tuile occupée
+## et la suivante. C'est de la lecture pure — la sim, elle, ne connaît que
+## des entiers, et ne saura jamais que ce glissement existe (C1).
+func _pawn_position(p: Pawn) -> Vector2:
+	var from := Vector2(p.x, p.y)
+	if not p.is_moving():
+		return from
+	var next_i := p.path[p.path_i]
+	var to := Vector2(sim.map.x_of(next_i), sim.map.y_of(next_i))
+	return from.lerp(to, float(p.move_ticks) / float(Pawn.MOVE_TICKS))
+
+
+## Décalage stable propre à un pawn : il ne dépend que de l'identifiant,
+## donc il ne bouge jamais et ne provoque aucun sautillement quand deux
+## pawns se croisent. Purement visuel — la sim l'ignore complètement.
+func _jitter(id: int) -> Vector2:
+	var a := float(id) * GOLDEN_ANGLE
+	return Vector2(cos(a), sin(a)) * JITTER_PX

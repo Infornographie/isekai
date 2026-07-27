@@ -1,7 +1,7 @@
 extends SceneTree
 
-## Vérification du Jalon 0, sans ouvrir de fenêtre :
-##   godot --headless --path . --script tools/verify.gd
+## Vérification des Jalons 0 et 1a, sans ouvrir de fenêtre :
+##   godot --headless --path . --script tests/verify.gd
 ##
 ## Ces tests tournent sans rendu — c'est précisément ce que C1 achète.
 ## Code de sortie 0 = tout passe.
@@ -18,6 +18,9 @@ func _initialize() -> void:
 	_test_save_load()
 	_test_avance_groupee()
 	_test_map_coherente()
+	_test_pawns_places()
+	_test_pawns_bougent()
+	_test_pawns_restent_marchables()
 
 	print("=== %s ===" % ("TOUT PASSE" if _failures == 0 else "%d ÉCHEC(S)" % _failures))
 	quit(_failures)
@@ -113,3 +116,42 @@ func _test_map_coherente() -> void:
 
 	check("des arbres existent", s.map.count_res(Tiles.Res.TREE) > 0)
 	check("des baies existent", s.map.count_res(Tiles.Res.BERRY) > 0)
+
+func _test_pawns_places() -> void:
+	var s := _make()
+	check("les pawns sont spawnés", s.pawns.size() == Sim.INITIAL_PAWNS,
+		"%d pawns" % s.pawns.size())
+	var ok := true
+	var ids := {}
+	for p in s.pawns:
+		if not s.map.is_walkable(p.x, p.y):
+			ok = false
+		ids[p.id] = true
+	check("les pawns naissent sur une tuile marchable", ok)
+	check("les identifiants sont uniques", ids.size() == s.pawns.size())
+
+
+func _test_pawns_bougent() -> void:
+	var s := _make(5)
+	var start := []
+	for p in s.pawns:
+		start.append(Vector2i(p.x, p.y))
+	s.advance(300)
+	var moved := 0
+	for i in s.pawns.size():
+		if Vector2i(s.pawns[i].x, s.pawns[i].y) != start[i]:
+			moved += 1
+	check("les pawns se déplacent réellement", moved > 0, "%d/%d ont bougé" % [moved, s.pawns.size()])
+
+
+## L'invariant qui compte : quoi qu'il arrive, personne ne marche sur l'eau.
+## (Le protagoniste non plus. Pas encore.)
+func _test_pawns_restent_marchables() -> void:
+	var s := _make(21)
+	var faults := 0
+	for _i in 600:
+		s.tick()
+		for p in s.pawns:
+			if not s.map.is_walkable(p.x, p.y):
+				faults += 1
+	check("aucun pawn ne quitte les tuiles marchables", faults == 0, "%d fautes" % faults)

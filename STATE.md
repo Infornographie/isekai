@@ -12,8 +12,8 @@
 |---|---|
 | **Dernière mise à jour** | 2026-07-27 |
 | **Phase actuelle** | Production — prototypage |
-| **Jalon en cours** | Jalon 1 (proto 0 : « est-ce que ça a l'air vivant ? ») — pas encore commencé |
-| **Prochaine action** | Structure `Pawn`, besoins paresseux, file de jobs avec réservation, IA utilitaire |e de jobs |
+| **Jalon en cours** | Jalon 1 (proto 0 : « est-ce que ça a l'air vivant ? ») — lot 1a en cours |
+| **Prochaine action** | Lot 1b : besoins paresseux, IA utilitaire, actions manger/dormir |
 
 ---
 
@@ -48,6 +48,9 @@
 | D16 | Pas de fichier fourre-tout (`utils`, `helpers`, `constants`) ; un dossier naît au 3e fichier | Protège « une logique, un endroit » ; évite les dossiers vides prophétiques |
 | D17 | Aucune touche de jeu dans F5-F12 | L'éditeur Godot les réserve et les intercepte en vue embarquée, même si le jeu les mappe |
 | D18 | Interface en anglais dès maintenant, i18n fr/en au Jalon 6 | Le HUD actuel est jetable ; câbler `tr()` sur de l'UI de debug serait de l'over-engineering (C3) |
+| D19 | Noms de classe courts par défaut, préfixe seulement en cas de collision réelle | Le préfixe systématique est un impôt permanent pour un problème occasionnel ; Godot n'occupe ni `Pawn`, ni `Job`, ni `Need` |
+| D20 | `AStarGrid2D` du moteur plutôt qu'un A* maison | C'est un `RefCounted` : aucune violation de C1, et écrire le nôtre serait du sport, pas du travail |
+| D21 | Les pawns ne se bloquent jamais entre eux ; superposition réglée côté rendu | La collision entre agents apporte des interblocages et un coût de recalcul au pire moment (Jalon 3), sans servir P1 ni P4 |
 
 ---
 
@@ -58,7 +61,6 @@
 - Combien de pawns viser réellement au maximum ? (100 est l'hypothèse de travail)
 - Le protagoniste est-il contrôlé directement au clavier, ou par ordres prioritaires ?
 - Comment le joueur visualise-t-il l'autonomie d'un personnage ? (lisibilité de P3)
-- Convention de nommage face à l'espace de noms plat de Godot : préfixe systématique (`SimPawn`) ou au cas par cas (`Pawn`, et préfixe seulement en cas de collision) ?
 
 ---
 

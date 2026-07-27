@@ -97,9 +97,9 @@ func _update_hud() -> void:
 			sim.tick_count, sim.day(), sim.clock_string(),
 			SPEED_LABELS[speed_index], Engine.get_frames_per_second()
 		],
-		"seed %d   %dx%d   %d trees   %d berries" % [
+		"seed %d   %dx%d   %d pawns   %d trees   %d berries" % [
 			sim.world_seed, sim.map.width, sim.map.height,
-			_tree_count, _berry_count
+			sim.pawns.size(), _tree_count, _berry_count
 		],
 		"",
 		"[Space] pause   [1/2/3] speed   [S] save   [L] load",

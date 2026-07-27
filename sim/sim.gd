@@ -8,7 +8,7 @@ extends RefCounted
 ## Toute l'architecture repose sur ça : sérialisation triviale, accéléré
 ## gratuit, sim hors-écran de la colonie abandonnée (3.5), tests headless.
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 ## Fréquence de simulation. Le framerate n'a aucune influence dessus.
 const TICKS_PER_SECOND := 10
@@ -16,6 +16,13 @@ const TICKS_PER_SECOND := 10
 ## Une journée de jeu = 4 minutes réelles à vitesse x1.
 ## À x10, une journée passe en 24 secondes.
 const TICKS_PER_DAY := TICKS_PER_SECOND * 60 * 4
+
+## Nombre de pawns à la création d'une partie (Jalon 1).
+const INITIAL_PAWNS := 5
+
+## Cadence de re-décision d'un pawn au repos : il ne réévalue pas 10 fois
+## par seconde. C'est le point d'accroche des buckets (C2) au Jalon 3.
+const IDLE_RETRY_TICKS := 5
 
 var world_seed: int = 0
 var tick_count: int = 0
@@ -25,6 +32,12 @@ var map: SimMap = null
 ## rejoue exactement la même suite d'aléas.
 var rng := RandomNumberGenerator.new()
 
+var pawns: Array[Pawn] = []
+var _next_pawn_id: int = 1
+
+## Cache, jamais sérialisé : il se reconstruit depuis la carte.
+var pathfinder := Pathfinder.new()
+
 
 func setup(p_seed: int, w: int, h: int) -> void:
 	world_seed = p_seed
@@ -33,18 +46,63 @@ func setup(p_seed: int, w: int, h: int) -> void:
 	map = SimMap.new()
 	map.resize(w, h)
 	map.generate(p_seed)
+	pawns.clear()
+	_next_pawn_id = 1
+	for _i in INITIAL_PAWNS:
+		spawn_pawn()
 
 
-## Un pas de simulation. Pour l'instant il ne fait qu'avancer l'horloge.
-## Jalon 1 : besoins paresseux, scoring d'actions, file de jobs, pawns.
+## Un pas de simulation.
+## Lot 1b : besoins paresseux et scoring d'actions remplaceront _wander().
 func tick() -> void:
 	tick_count += 1
+	for p in pawns:
+		if not p.is_moving() and (tick_count + p.id) % IDLE_RETRY_TICKS == 0:
+			_wander(p)
+		p.step_movement(map)
 
 
 ## Avancer de plusieurs ticks d'un coup (accéléré, rattrapage, sim abstraite).
 func advance(n: int) -> void:
 	for _i in n:
 		tick()
+
+
+# --- Pawns -------------------------------------------------------------
+
+func spawn_pawn() -> Pawn:
+	var p := Pawn.new()
+	p.id = _next_pawn_id
+	_next_pawn_id += 1
+	var t := _random_walkable_tile()
+	p.x = map.x_of(t)
+	p.y = map.y_of(t)
+	pawns.append(p)
+	return p
+
+
+## ÉCHAFAUDAGE (lot 1a) : faute d'IA, un pawn au repos part vers une tuile
+## marchable au hasard. Il n'existe que pour prouver que le déplacement
+## fonctionne. À SUPPRIMER au lot 1b, remplacé par le scoring d'actions.
+func _wander(p: Pawn) -> void:
+	var t := _random_walkable_tile()
+	p.follow(pathfinder.find_path(map, p.x, p.y, map.x_of(t), map.y_of(t)))
+
+
+## Tirage aléatoire d'abord (quasi toujours suffisant), balayage exhaustif
+## en secours (carte très fermée). Utilise le RNG de la sim : le tirage
+## fait donc partie de l'état sauvegardé.
+func _random_walkable_tile() -> int:
+	for _attempt in 64:
+		var x := rng.randi_range(0, map.width - 1)
+		var y := rng.randi_range(0, map.height - 1)
+		if map.is_walkable(x, y):
+			return map.index(x, y)
+	for i in map.tiles.size():
+		if map.is_walkable(map.x_of(i), map.y_of(i)):
+			return i
+	push_error("Aucune tuile marchable sur la carte.")
+	return 0
 
 
 # --- Temps dérivé (aucun état stocké) ----------------------------------
@@ -68,6 +126,9 @@ func clock_string() -> String:
 # --- Sérialisation -----------------------------------------------------
 
 func to_dict() -> Dictionary:
+	var ps := []
+	for p in pawns:
+		ps.append(p.to_dict())
 	return {
 		"version": SAVE_VERSION,
 		"seed": world_seed,
@@ -75,6 +136,8 @@ func to_dict() -> Dictionary:
 		"rng_seed": rng.seed,
 		"rng_state": rng.state,
 		"map": map.to_dict(),
+		"pawns": ps,
+		"next_id": _next_pawn_id,
 	}
 
 
@@ -88,6 +151,9 @@ static func from_dict(d: Dictionary) -> Sim:
 	s.rng.seed = int(d["rng_seed"])
 	s.rng.state = int(d["rng_state"])
 	s.map = SimMap.from_dict(d["map"])
+	s._next_pawn_id = int(d["next_id"])
+	for pd in d["pawns"]:
+		s.pawns.append(Pawn.from_dict(pd))
 	return s
 
 

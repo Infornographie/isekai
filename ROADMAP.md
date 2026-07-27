@@ -25,19 +25,31 @@
 
 ---
 
-## Jalon 1 — Proto 0 : « est-ce que ça a l'air vivant ? » `à faire`
+## Jalon 1 — Proto 0 : « est-ce que ça a l'air vivant ? » `en cours`
 
 **Objectif :** valider que regarder des pawns autonomes est intéressant.
 
-- [ ] 5 pawns, sprites = carrés colorés
+### Lot 1a — Déplacement `en cours`
+- [x] Structure `Pawn` (données pures) + sérialisation
+- [x] Pathfinding A* sur grille (`AStarGrid2D`)
+- [x] Rendu des pawns avec interpolation entre tuiles
+- [ ] Validé à l'écran
+
+### Lot 1b — Besoins et décision `à faire`
 - [ ] Besoins : faim, sommeil (calcul paresseux, cf. C2)
-- [ ] Ressources : bois, nourriture
-- [ ] Jobs : récolter, construire, cuisiner, manger, dormir
 - [ ] IA utilitaire : scoring des actions disponibles, prise de la meilleure
+- [ ] Actions manger / dormir
+- [ ] **Supprimer l'échafaudage `Sim._wander()`** (dette du lot 1a)
+
+### Lot 1c — Travail `à faire`
+- [ ] Ressources : bois, nourriture, stock
 - [ ] File de jobs globale avec réservation
-- [ ] Désignations : le joueur peint une intention (récolter ici, construire là)
+- [ ] Job récolter
+- [ ] Désignations : le joueur peint une intention
+
+### Lot 1d — Vie `à faire`
+- [ ] Jobs construire, cuisiner
 - [ ] Cycle jour/nuit visible
-- [ ] Pathfinding simple (A* sur grille)
 
 **Critère de succès : regarder l'écran deux minutes sans rien faire et trouver ça intéressant.**
 
@@ -68,6 +80,7 @@
 - [ ] Postes de travail / cuisine (la préparation de repas ne passe plus à la main)
 - [ ] Formation : un pawn peut apprendre d'un autre
 - [ ] Équipes / assignation de rôles
+- [ ] Invalidation ponctuelle du `Pathfinder` au lieu de la reconstruction complète (dette du lot 1a)
 
 **Critère de succès :** à 50 pawns, la gestion ressemble à un métier différent de celle à 15.
 
