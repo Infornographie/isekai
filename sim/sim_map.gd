@@ -1,0 +1,141 @@
+class_name SimMap
+extends RefCounted
+
+## Grille de tuiles. Données pures — ne connaît rien du rendu (C1).
+##
+## Stockage plat en PackedByteArray : compact, sérialisable tel quel,
+## et évite des milliers d'objets. Indice = y * width + x.
+
+const WATER_LEVEL := -0.22
+const ROCK_LEVEL := 0.38
+
+var width: int = 0
+var height: int = 0
+var tiles := PackedByteArray()
+var resources := PackedByteArray()
+
+## Incrémenté à chaque modification. Le rendu s'en sert pour savoir
+## s'il doit reconstruire sa texture, au lieu de la refaire chaque frame.
+var version: int = 0
+
+
+func _init(w: int = 0, h: int = 0) -> void:
+	if w > 0 and h > 0:
+		resize(w, h)
+
+
+func resize(w: int, h: int) -> void:
+	width = w
+	height = h
+	tiles.resize(w * h)
+	resources.resize(w * h)
+	tiles.fill(Tiles.Type.GRASS)
+	resources.fill(Tiles.Res.NONE)
+	version += 1
+
+
+# --- Accès -------------------------------------------------------------
+
+func index(x: int, y: int) -> int:
+	return y * width + x
+
+
+func in_bounds(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < width and y < height
+
+
+func tile_at(x: int, y: int) -> int:
+	return tiles[y * width + x]
+
+
+func res_at(x: int, y: int) -> int:
+	return resources[y * width + x]
+
+
+func set_tile(x: int, y: int, tile_type: int) -> void:
+	tiles[y * width + x] = tile_type
+	version += 1
+
+
+func set_res(x: int, y: int, res: int) -> void:
+	resources[y * width + x] = res
+	version += 1
+
+
+func is_walkable(x: int, y: int) -> bool:
+	if not in_bounds(x, y):
+		return false
+	var i := y * width + x
+	return Tiles.is_walkable(tiles[i]) and not Tiles.blocks_movement(resources[i])
+
+
+# --- Génération --------------------------------------------------------
+
+## Génération minimale et volontairement bête (D14).
+## Deux bruits de Perlin : altitude (eau / herbe / roche) et densité de forêt.
+## Entièrement déterministe à partir de la graine.
+func generate(world_seed: int) -> void:
+	var elevation := FastNoiseLite.new()
+	elevation.seed = world_seed
+	elevation.noise_type = FastNoiseLite.TYPE_PERLIN
+	elevation.frequency = 0.045
+
+	var forest := FastNoiseLite.new()
+	forest.seed = world_seed + 1337
+	forest.noise_type = FastNoiseLite.TYPE_PERLIN
+	forest.frequency = 0.09
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed
+
+	for y in height:
+		for x in width:
+			var i := y * width + x
+			var e := elevation.get_noise_2d(float(x), float(y))
+
+			var tile_type := Tiles.Type.GRASS
+			if e < WATER_LEVEL:
+				tile_type = Tiles.Type.WATER
+			elif e > ROCK_LEVEL:
+				tile_type = Tiles.Type.ROCK
+			tiles[i] = tile_type
+
+			var res := Tiles.Res.NONE
+			if tile_type == Tiles.Type.GRASS:
+				if forest.get_noise_2d(float(x), float(y)) > 0.15 and rng.randf() < 0.55:
+					res = Tiles.Res.TREE
+				elif rng.randf() < 0.02:
+					res = Tiles.Res.BERRY
+			resources[i] = res
+
+	version += 1
+
+
+## Compte les tuiles d'un type — utile pour les tests et le debug.
+func count_res(res: int) -> int:
+	var n := 0
+	for i in resources.size():
+		if resources[i] == res:
+			n += 1
+	return n
+
+
+# --- Sérialisation -----------------------------------------------------
+
+func to_dict() -> Dictionary:
+	return {
+		"w": width,
+		"h": height,
+		"tiles": tiles,
+		"res": resources,
+	}
+
+
+static func from_dict(d: Dictionary) -> SimMap:
+	var m := SimMap.new()
+	m.width = int(d["w"])
+	m.height = int(d["h"])
+	m.tiles = d["tiles"]
+	m.resources = d["res"]
+	m.version = 1
+	return m

@@ -8,18 +8,20 @@
 
 ---
 
-## Jalon 0 — Squelette de simulation `à faire`
+## Jalon 0 — Squelette de simulation `fait`
 
 **Objectif :** poser la fondation architecturale (C1). Rien de jouable.
 
-- [ ] Objet `Sim` : données pures, aucune dépendance au rendu
-- [ ] Boucle de tick fixe (~10/s) découplée du framerate
-- [ ] Vitesses x1 / x3 / x10 / pause
-- [ ] Grille + génération de map minimale (bruit Perlin, 3 types de tuiles, 2 ressources)
-- [ ] Rendu minimal : carrés colorés lisant l'état de `Sim`
-- [ ] Sérialisation / désérialisation de `Sim` (sauvegarde)
+- [x] Objet `Sim` : données pures, aucune dépendance au rendu
+- [x] Boucle de tick fixe (~10/s) découplée du framerate
+- [x] Vitesses x1 / x3 / x10 / pause
+- [x] Grille + génération de map minimale (bruit Perlin, 3 types de tuiles, 2 ressources)
+- [x] Rendu minimal : carrés colorés lisant l'état de `Sim`
+- [x] Sérialisation / désérialisation de `Sim` (sauvegarde)
 
 **Critère de succès :** la sim tourne, on peut la sauvegarder, la recharger, et l'accélérer.
+**Atteint** — 15 assertions headless + validation visuelle. Découplage framerate mesuré :
+10 s simulées donnent 99-100 ticks à 20, 60 et 144 fps.
 
 ---
 

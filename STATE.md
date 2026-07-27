@@ -11,9 +11,9 @@
 | | |
 |---|---|
 | **Dernière mise à jour** | 2026-07-27 |
-| **Phase actuelle** | Pré-production — conception |
-| **Jalon en cours** | Jalon 0 (squelette de simulation) — pas encore commencé |
-| **Prochaine action** | Écrire la structure `Sim`, la boucle de tick, les besoins paresseux et la file de jobs |
+| **Phase actuelle** | Production — prototypage |
+| **Jalon en cours** | Jalon 1 (proto 0 : « est-ce que ça a l'air vivant ? ») — pas encore commencé |
+| **Prochaine action** | Structure `Pawn`, besoins paresseux, file de jobs avec réservation, IA utilitaire |e de jobs |
 
 ---
 
@@ -44,6 +44,10 @@
 | D12 | Désignations peintes plutôt qu'ordres directs | Moins cher à implémenter, meilleur modèle |
 | D13 | Pas d'ECS au stade proto | L'over-engineering précoce tue plus que la dette technique |
 | D14 | Génération de map minimale au proto | C'est un gouffre ; à reprendre quand le reste vit |
+| D15 | Arbo de premier niveau = frontière C1 (`sim/` vs `game/`), jamais par type de fichier | L'arborescence doit rendre une violation de C1 visible au premier coup d'œil |
+| D16 | Pas de fichier fourre-tout (`utils`, `helpers`, `constants`) ; un dossier naît au 3e fichier | Protège « une logique, un endroit » ; évite les dossiers vides prophétiques |
+| D17 | Aucune touche de jeu dans F5-F12 | L'éditeur Godot les réserve et les intercepte en vue embarquée, même si le jeu les mappe |
+| D18 | Interface en anglais dès maintenant, i18n fr/en au Jalon 6 | Le HUD actuel est jetable ; câbler `tr()` sur de l'UI de debug serait de l'over-engineering (C3) |
 
 ---
 
@@ -54,6 +58,7 @@
 - Combien de pawns viser réellement au maximum ? (100 est l'hypothèse de travail)
 - Le protagoniste est-il contrôlé directement au clavier, ou par ordres prioritaires ?
 - Comment le joueur visualise-t-il l'autonomie d'un personnage ? (lisibilité de P3)
+- Convention de nommage face à l'espace de noms plat de Godot : préfixe systématique (`SimPawn`) ou au cas par cas (`Pawn`, et préfixe seulement en cas de collision) ?
 
 ---
 
@@ -64,3 +69,11 @@ Définition du concept, des quatre piliers, de l'architecture cible et du décou
 Création de `GDD.md`, `ROADMAP.md`, `STATE.md`.
 **Décidé :** D1 à D14. **Reporté :** pouvoirs de réincarnation.
 **Prochaine étape :** implémenter le squelette du Jalon 0.
+
+### 2026-07-27 — Jalon 0 terminé
+Squelette de simulation implémenté et vérifié (Godot 4.7.1) : `Sim` en données pures,
+tick fixe découplé du framerate, vitesses, map par bruit, rendu par texture, sauvegarde.
+Harnais de tests headless (`tests/verify.gd`, 15 assertions).
+**Décidé :** D15 à D18. **Corrigé :** invalidation du cache de terrain (comparaison
+d'identité et non de numéro de version).
+**Prochaine étape :** Jalon 1.
