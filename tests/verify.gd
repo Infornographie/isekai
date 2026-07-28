@@ -41,6 +41,11 @@ func _initialize() -> void:
 	_test_cuisine_produit_des_repas()
 	_test_repas_nourrit_mieux_que_le_brut()
 	_test_cuisine_sans_matiere_ne_bloque_pas()
+	_test_cycle_lumiere()
+	_test_nuit_favorise_le_sommeil()
+	_test_partie_commence_de_jour()
+	_test_nuit_dort_jusqu_au_matin()
+	_test_pas_de_sieste_de_jour()
 	
 	print("=== %s ===" % ("TOUT PASSE" if _failures == 0 else "%d ÉCHEC(S)" % _failures))
 	quit(_failures)
@@ -281,13 +286,13 @@ func _test_stock_et_cueillette() -> void:
 	var s := _make(31)
 	check("stock initial vide", int(s.stock[Sim.R_FOOD]) == 0)
 
-	# Force une baie sous les pieds du pawn et une faim modérée.
+	# Une baie sous les pieds du pawn 0, ET le job qui va avec : depuis
+	# le lot 1c.ii, une ressource sans job n'existe pas pour l'IA.
 	var p: Pawn = s.pawns[0]
+	var t := s.map.index(p.x, p.y)
 	s.map.set_res(p.x, p.y, Tiles.Res.BERRY)
-	# Vide le stock ET met une petite faim collective : sans FORAGE, EAT
-	# ne peut pas s'engager (stock à 0) et STROLL sera choisi.
-	# Ici on veut vérifier FORAGE ; on force en donnant au pawn un besoin
-	# tout bas pour rien (il n'ira pas EAT puisque le stock est vide).
+	s.board.post(Job.Kind.FORAGE, t)
+
 	s.advance(Action.FORAGE_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 4)
 	check("la cueillette a rempli le stock", int(s.stock[Sim.R_FOOD]) >= 1,
 		"food=%d" % int(s.stock[Sim.R_FOOD]))
@@ -601,3 +606,94 @@ func _test_cuisine_sans_matiere_ne_bloque_pas() -> void:
 	s.sync_cook_jobs()
 	check("le job disparaît quand il n'y a plus rien",
 		s.board.find(Job.Kind.COOK, tile) == null)
+
+func _test_cycle_lumiere() -> void:
+	var midi := int(0.5 * Clock.TICKS_PER_DAY)
+	var minuit := 0
+	check("il fait jour à midi", Clock.darkness(midi) == 0.0)
+	check("il fait nuit à minuit", Clock.darkness(minuit) == 1.0)
+
+	# La transition doit être monotone : pas de scintillement à l'aube.
+	var prev := 1.0
+	var ok := true
+	for k in 40:
+		var f := Clock.DAWN_START + (Clock.DAWN_END - Clock.DAWN_START) * (float(k) / 39.0)
+		var d := Clock.darkness(int(f * Clock.TICKS_PER_DAY))
+		if d > prev + 0.0001:
+			ok = false
+		prev = d
+	check("l'aube éclaircit sans à-coup", ok)
+
+
+## Le comportement qui compte : la même fatigue décide différemment
+## selon l'heure.
+func _test_nuit_favorise_le_sommeil() -> void:
+	var jour := int(0.5 * Clock.TICKS_PER_DAY)
+	var nuit := int(0.95 * Clock.TICKS_PER_DAY)
+
+	var s := _make(79)
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.REST, 0.55, s.tick_count)
+
+	# On lit le score directement : plus stable qu'observer 5 pawns.
+	var d_jour := Clock.darkness(jour)
+	var d_nuit := Clock.darkness(nuit)
+	var score_jour := Action._sleep_score(0.55, d_jour)
+	var score_nuit := Action._sleep_score(0.55, d_nuit)
+	check("la nuit rend le sommeil plus urgent", score_nuit > score_jour,
+		"jour=%.2f nuit=%.2f" % [score_jour, score_nuit])
+	check("de jour, une demi-fatigue ne couche personne",
+		score_jour < 0.30, "score=%.2f" % score_jour)
+	check("de nuit, une demi-fatigue l'emporte sur le travail",
+		score_nuit > 0.35, "score=%.2f" % score_nuit)
+
+	# L'anti-clignotement : reposé = jamais de sommeil, même en pleine nuit.
+	check("un pawn reposé ne se recouche pas la nuit",
+		Action._sleep_score(1.0, 1.0) == 0.0)
+
+
+func _test_partie_commence_de_jour() -> void:
+	var s := _make(83)
+	check("la partie s'ouvre en plein jour", Clock.darkness(s.tick_count) == 0.0,
+		"obscurité=%.2f à %s" % [Clock.darkness(s.tick_count), s.clock_string()])
+
+## Une nuit se dort d'une traite : un pawn couché au crépuscule ne se
+## relève pas au milieu, même quand il a fini de récupérer.
+func _test_nuit_dort_jusqu_au_matin() -> void:
+	var s := _make(89)
+	s.tick_count = int(0.85 * Clock.TICKS_PER_DAY)
+	s.stock[Sim.R_MEAL] = 99
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 0.6, s.tick_count)
+
+	s.advance(Sim.IDLE_RETRY_TICKS * 2 + 2)
+	check("le pawn se couche au crépuscule", p.intent == Action.Kind.SLEEP,
+		"intent=%d" % p.intent)
+
+	# 400 ticks : largement plus qu'il n'en faut pour récupérer 40 %.
+	s.advance(400)
+	check("il dort encore en pleine nuit", p.intent == Action.Kind.SLEEP,
+		"intent=%d à %s" % [p.intent, s.clock_string()])
+
+	s.advance(1200)
+	check("il est debout après l'aube", p.intent != Action.Kind.SLEEP,
+		"intent=%d à %s" % [p.intent, s.clock_string()])
+
+
+## De jour, une fatigue moyenne ne couche personne : on finit sa journée.
+## Mais l'épuisement reste l'épuisement, midi ou pas.
+func _test_pas_de_sieste_de_jour() -> void:
+	var s := _make(97)
+	s.tick_count = int(0.5 * Clock.TICKS_PER_DAY)
+	s.stock[Sim.R_MEAL] = 99
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 0.5, s.tick_count)
+
+	s.advance(Sim.IDLE_RETRY_TICKS * 4 + 4)
+	check("pas de sieste à mi-fatigue en plein jour",
+		p.intent != Action.Kind.SLEEP, "intent=%d" % p.intent)
+	check("mais l'épuisement couche même à midi",
+		Action._sleep_score(0.05, 0.0) > 0.35,
+		"score=%.2f" % Action._sleep_score(0.05, 0.0))

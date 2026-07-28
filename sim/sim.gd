@@ -67,7 +67,9 @@ var pathfinder := Pathfinder.new()
 
 func setup(p_seed: int, w: int, h: int) -> void:
 	world_seed = p_seed
-	tick_count = 0
+	# On ouvre la partie en milieu de matinée (~07:55). Démarrer à minuit
+	# donnerait un écran noir et cinq dormeurs.
+	tick_count = Clock.days(0.33)
 	rng.seed = p_seed
 	map = SimMap.new()
 	map.resize(w, h)

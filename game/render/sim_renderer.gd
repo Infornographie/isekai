@@ -26,6 +26,11 @@ const COLOR_PAWN_COOKING := Color("e0662b")
 const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
 const PAWN_PX := 5
 
+## Voile de nuit. Teinte froide plutôt que noir pur, et opacité plafonnée :
+## une nuit illisible n'est pas une nuit, c'est une pause.
+const COLOR_NIGHT := Color(0.05, 0.07, 0.18)
+const NIGHT_MAX_ALPHA := 0.55
+
 ## Décalage sub-tuile pour que deux pawns sur la même case restent
 ## distinguables. L'angle d'or écarte au maximum les identifiants
 ## consécutifs : les pawns 1, 2 et 3 se posent aux trois coins opposés.
@@ -72,8 +77,7 @@ func _draw() -> void:
 	for b in sim.buildings.all:
 		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
 		var by := float(sim.map.y_of(b.tile)) * TILE_PX
-		var r := Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2)
-		draw_rect(r, _building_color(b))
+		draw_rect(Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2), _building_color(b))
 
 	var size := Vector2(PAWN_PX, PAWN_PX)
 	var centering := Vector2.ONE * ((TILE_PX - PAWN_PX) * 0.5)
@@ -81,6 +85,13 @@ func _draw() -> void:
 		var pos := _pawn_position(p) * TILE_PX + centering + _jitter(p.id)
 		draw_rect(Rect2(pos - Vector2.ONE, size + Vector2(2, 2)), COLOR_PAWN_EDGE)
 		draw_rect(Rect2(pos, size), _pawn_color(p))
+
+	# La nuit passe par-dessus tout le monde, pawns compris.
+	var d := Clock.darkness(sim.tick_count)
+	if d > 0.0:
+		var veil := COLOR_NIGHT
+		veil.a = d * NIGHT_MAX_ALPHA
+		draw_rect(Rect2(Vector2.ZERO, world_size()), veil)
 
 
 ## Le terrain est statique : on ne reconstruit la texture que si la carte

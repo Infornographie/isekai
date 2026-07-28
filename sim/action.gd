@@ -36,6 +36,14 @@ const CHOP_TICKS := 80
 ## récompense visible d'une construction : la colonie passe moins de
 ## temps couchée, donc plus de temps à travailler.
 const BED_SPEED := 2.0
+## Raideur de la courbe de sommeil. Exposant élevé = il faut être à bout ;
+## exposant faible = la moindre fatigue suffit. C'est l'écart entre les
+## deux qui fait la différence entre une sieste et une nuit.
+##
+## De jour, il faut tomber sous ~15 % de repos pour battre le travail.
+## De nuit, ~5 % de fatigue suffit : la colonie se couche ensemble.
+const SLEEP_EXP_DAY := 6.0
+const SLEEP_EXP_NIGHT := 0.4
 
 const COOK_TICKS := 70
 
@@ -215,7 +223,8 @@ static func _score(p: Pawn, kind: int, sim: Sim) -> float:
 				return 0.0
 			return _urgency(p.needs.value(Needs.Kind.FOOD, tick))
 		Kind.SLEEP:
-			return _urgency(p.needs.value(Needs.Kind.REST, tick))
+			return _sleep_score(p.needs.value(Needs.Kind.REST, tick),
+					Clock.darkness(tick))
 		Kind.FORAGE:
 			# Le seuil porte sur les réserves totales : un stock de repas
 			# bien garni dispense d'aller cueillir.
@@ -239,6 +248,20 @@ static func _urgency(v: float) -> float:
 	var lack := 1.0 - v
 	return lack * lack
 
+
+## Le sommeil est le seul besoin qui dépend de l'heure. Ce n'est pas le
+## score qu'on amplifie, c'est la RAIDEUR de la courbe : de jour elle est
+## presque plate et ne se réveille qu'à l'épuisement, de nuit elle est
+## quasi verticale dès la première fatigue.
+##
+## Un pawn parfaitement reposé garde un score nul quelle que soit
+## l'obscurité — sinon il se recoucherait à la seconde où il se lève.
+static func _sleep_score(v: float, darkness: float) -> float:
+	var lack := 1.0 - v
+	if lack <= 0.0:
+		return 0.0
+	return pow(lack, lerpf(SLEEP_EXP_DAY, SLEEP_EXP_NIGHT, darkness))
+	
 
 # --- Engagement --------------------------------------------------------
 
@@ -364,11 +387,20 @@ static func _stroll_target(p: Pawn, map: SimMap, rng: RandomNumberGenerator) -> 
 
 
 ## Dormir : la pente est fixe, la durée s'adapte. Un pawn à moitié reposé
-## dort deux fois moins longtemps — et un lit divise encore par BED_SPEED.
+## récupère deux fois plus vite — et un lit divise encore par BED_SPEED.
+##
+## Mais une nuit se dort en entier. On ne se relève pas à 3 h du matin
+## sous prétexte qu'on a fini de récupérer : la durée est étirée jusqu'à
+## l'aube. Le besoin est plafonné à 1 (cf. Needs.value), dormir plus
+## longtemps que nécessaire ne déborde pas.
 static func _start_sleep(p: Pawn, tick: int, in_bed: bool) -> void:
 	var v := p.needs.value(Needs.Kind.REST, tick)
 	var full := float(Clock.days(SLEEP_DAYS))
 	if in_bed:
 		full /= BED_SPEED
 	p.needs.set_rate(Needs.Kind.REST, 1.0 / full, tick)
-	p.busy_ticks = maxi(1, int((1.0 - v) * full))
+
+	var duration := int((1.0 - v) * full)
+	if Clock.is_night(tick):
+		duration = maxi(duration, Clock.ticks_until_morning(tick))
+	p.busy_ticks = maxi(1, duration)

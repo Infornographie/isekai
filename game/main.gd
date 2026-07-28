@@ -143,8 +143,7 @@ func _process(delta: float) -> void:
 		if n >= MAX_TICKS_PER_FRAME:
 			_accumulator = 0.0  # retard abandonné
 
-		renderer.queue_redraw()
-
+	renderer.queue_redraw()
 	_update_hud()
 
 
