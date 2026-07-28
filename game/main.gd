@@ -25,10 +25,8 @@ var _last_running_speed := 1
 var _accumulator := 0.0
 var _status := ""
 
-enum Brush { HARVEST = 0, BED = 1, CAMPFIRE = 2 }
-const BRUSH_LABELS := ["harvest", "bed", "campfire"]
-
-var _brush := Brush.HARVEST
+## Brush 0 = harvest (désignation). Brush >= 1 = building kind (brush - 1).
+var _brush := 0
 var _dragging := false
 var _drag_designate := true  # true = on peint, false = on efface
 
@@ -38,6 +36,11 @@ func _tile_at_mouse() -> Vector2i:
 	var tx := int(local.x) / SimRenderer.TILE_PX
 	var ty := int(local.y) / SimRenderer.TILE_PX
 	return Vector2i(tx, ty)
+
+func _brush_label() -> String:
+	if _brush == 0:
+		return "harvest"
+	return BuildingDefs.label(_brush - 1)
 
 func _ready() -> void:
 	renderer = SimRenderer.new()
@@ -97,22 +100,16 @@ func _apply_brush() -> void:
 	var t := _tile_at_mouse()
 	if not sim.map.in_bounds(t.x, t.y):
 		return
-	match _brush:
-		Brush.HARVEST:
-			if _drag_designate:
-				sim.designate(t.x, t.y)
-			else:
-				sim.undesignate(t.x, t.y)
-		Brush.BED:
-			if _drag_designate:
-				sim.place_blueprint(Building.Kind.BED, t.x, t.y)
-			else:
-				sim.remove_blueprint(t.x, t.y)
-		Brush.CAMPFIRE:
-			if _drag_designate:
-				sim.place_blueprint(Building.Kind.CAMPFIRE, t.x, t.y)
-			else:
-				sim.remove_blueprint(t.x, t.y)
+	if _brush == 0:
+		if _drag_designate:
+			sim.designate(t.x, t.y)
+		else:
+			sim.undesignate(t.x, t.y)
+	else:
+		if _drag_designate:
+			sim.place_blueprint(_brush - 1, t.x, t.y)
+		else:
+			sim.remove_blueprint(t.x, t.y)
 	renderer.queue_redraw()
 
 
@@ -189,7 +186,7 @@ func _update_hud() -> void:
 		"",
 		"[Space] pause   [1/2/3] speed   [S] save   [L] load",
 		"[N] new map   [T] save/load self-test",
-		"[LMB] apply   [RMB] cancel   [B] brush: %s" % BRUSH_LABELS[_brush],
+		"[LMB] apply   [RMB] cancel   [B] brush: %s" % _brush_label(),
 		_status,
 	])
 
@@ -221,7 +218,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T:
 			_self_test()
 		KEY_B:
-			_brush = (_brush + 1) % BRUSH_LABELS.size()
+			_brush = (_brush + 1) % (1 + BuildingDefs.count())
 
 func _set_speed(i: int) -> void:
 	speed_index = i

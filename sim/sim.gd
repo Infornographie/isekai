@@ -96,6 +96,11 @@ func tick() -> void:
 	for p in pawns:
 		_tick_pawn(p)
 
+## Avance de N ticks d'un coup. Fondement de l'accéléré, des tests,
+## et de la sim hors-écran (3.5).
+func advance(n: int) -> void:
+	for _i in n:
+		tick()
 
 ## Trois états mutuellement exclusifs, dans l'ordre de priorité : occupé
 ## sur place, en déplacement, disponible. Un pawn disponible ne redécide
@@ -152,7 +157,7 @@ func _post_forage_jobs_for_map() -> void:
 ## balayage.
 func sync_cook_jobs() -> void:
 	var wanted := int(stock.get(R_MEAL, 0)) < MEAL_TARGET \
-		and int(stock.get(R_FOOD, 0)) >= Action.COOK_RAW
+		and int(stock.get(R_FOOD, 0)) >= ResourceDefs.COOK_RAW
 	for b in buildings.all:
 		if b.kind != Building.Kind.CAMPFIRE or not b.built:
 			continue

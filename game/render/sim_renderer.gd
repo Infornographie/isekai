@@ -10,8 +10,6 @@ const TILE_PX := 8
 const COLOR_WATER := Color("2f5d8c")
 const COLOR_GRASS := Color("55803f")
 const COLOR_ROCK := Color("6f6a66")
-const COLOR_TREE := Color("2b5223")
-const COLOR_BERRY := Color("a8425c")
 const COLOR_PAWN := Color("e8d8a0")
 const COLOR_PAWN_EDGE := Color("221f1c")
 const COLOR_PAWN_EATING := Color("d68f4a")
@@ -20,8 +18,6 @@ const COLOR_PAWN_FORAGING := Color("6ba43a")
 const COLOR_PAWN_CHOPPING := Color("a08050")
 const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
 const COLOR_PAWN_BUILDING := Color("c9b458")
-const COLOR_BED := Color("8a6a4f")
-const COLOR_CAMPFIRE := Color("b5552f")
 const COLOR_PAWN_COOKING := Color("e0662b")
 const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
 const PAWN_PX := 5
@@ -115,11 +111,9 @@ func _ensure_terrain() -> void:
 
 
 func _color_for(tile_type: int, res: int) -> Color:
-	match res:
-		Tiles.Res.TREE:
-			return COLOR_TREE
-		Tiles.Res.BERRY:
-			return COLOR_BERRY
+	var rc := ResourceDefs.map_color(res)
+	if rc != Color.TRANSPARENT:
+		return rc
 	match tile_type:
 		Tiles.Type.WATER:
 			return COLOR_WATER
@@ -171,4 +165,4 @@ func _pawn_color(p: Pawn) -> Color:
 func _building_color(b: Building) -> Color:
 	if not b.built:
 		return COLOR_BLUEPRINT
-	return COLOR_CAMPFIRE if b.kind == Building.Kind.CAMPFIRE else COLOR_BED
+	return BuildingDefs.color(b.kind)

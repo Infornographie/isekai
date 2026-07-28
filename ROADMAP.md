@@ -30,12 +30,12 @@ sans intervention. 29 assertions headless.
 
 **Objectif :** rendre le projet extensible et lisible avant d'ajouter du contenu.
 
-### Lot 2a — Architecture extensible `à faire`
-- [ ] Définitions de bâtiments en données (coût, durée, comportement), plus de `match` éparpillés
-- [ ] Définitions de ressources et recettes au même endroit
-- [ ] Découper `action.gd` : un fichier par type d'action
-- [ ] Le renderer lit les définitions au lieu de coder ses couleurs en dur
-- [ ] Le HUD et les brushes lisent le registre au lieu d'énumérer les types
+### Lot 2a — Architecture extensible `fait`
+- [x] Définitions de bâtiments en données (`BuildingDefs`) : coût, durée, couleur
+- [x] Définitions de ressources et recettes au même endroit (`ResourceDefs`)
+- [x] Découper `action.gd` : un fichier par type d'action (`sim/actions/`)
+- [x] Le renderer lit les définitions au lieu de coder ses couleurs en dur
+- [x] Le HUD et les brushes lisent le registre au lieu d'énumérer les types
 
 ### Lot 2b — Placeholder graphique `à faire`
 - [ ] Passer à 16 ou 32 px par tuile

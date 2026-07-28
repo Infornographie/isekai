@@ -10,10 +10,10 @@
 
 | | |
 |---|---|
-| **Dernière mise à jour** | 2026-07-28 |
+| **Dernière mise à jour** | 2026-07-29 |
 | **Phase actuelle** | Production — prototypage |
-| **Jalon en cours** | Jalon 2 (architecture extensible + lisibilité) |
-| **Prochaine action** | Lot 2a : extraire les définitions de bâtiments en données | |
+| **Jalon en cours** | Jalon 2 (architecture extensible + lisibilité) — lot 2a fait |
+| **Prochaine action** | Lot 2b : placeholder graphique (16-32 px, sprites, état visible) |
 
 ---
 
@@ -62,6 +62,10 @@
 | D40 | Découper `action.gd` par type d'action, pas par phase | C'est la dimension qui grandit ; chaque action est une unité cohérente |
 | D41 | Placeholder graphique structurant avant la DA | La lisibilité est un outil de debug — on ne peut plus valider l'IA avec des carrés de couleur |
 | D42 | Sprites 16-32 px + état au-dessus du pawn, pas dans sa couleur | Rend le jeu lisible pour les 4 prochains jalons sans fermer de porte artistique |
+| D43 | `BuildingDefs` : source unique pour les types de bâtiments | Un seul endroit à toucher pour ajouter un type ; les constantes dupliquées dans `Building` sont supprimées |
+| D44 | `ResourceDefs` : source unique pour ressources, nutrition et recettes | Même logique que D43 ; les constantes étaient éparpillées dans `Action` |
+| D45 | `action.gd` découpé par type d'action (`sim/actions/act_*.gd`) | C'est la dimension qui grandit ; chaque action est une unité cohérente (D40) |
+| D46 | `advance(n)` sur `Sim` : N ticks d'un coup | Fondation de l'accéléré, des tests, et de la sim hors-écran (3.5) — aurait dû exister depuis le Jalon 0 |
 ---
 
 ## Questions ouvertes
@@ -104,3 +108,11 @@ ajouter sans toucher six fichiers. Nouveau Jalon 2 : refonte archi
 placeholder graphique pour la lisibilité. Jalons suivants renumérotés (3→7).
 **Décidé :** D38 à D42.
 **Prochaine étape :** lot 2a, en commençant par les définitions de bâtiments.
+
+### 2026-07-29 — Lot 2a terminé
+Architecture extensible : `BuildingDefs`, `ResourceDefs`, découpe d'`action.gd`
+en 7 modules. Le renderer et le HUD lisent les registres. Ajout de `Sim.advance()`.
+Suite de tests corrigée (les tests n'avaient jamais tourné faute d'`advance()`).
+37 assertions passent.
+**Décidé :** D43 à D46.
+**Prochaine étape :** lot 2b — placeholder graphique.
