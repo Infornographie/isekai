@@ -19,6 +19,7 @@ enum Kind {
 	FORAGE = 4,
 	CHOP = 5,
 	BUILD = 6,
+	COOK = 7,
 }
 
 ## Score plancher de la flânerie. C'est LUI, le seuil de déclenchement des
@@ -35,6 +36,18 @@ const CHOP_TICKS := 80
 ## récompense visible d'une construction : la colonie passe moins de
 ## temps couchée, donc plus de temps à travailler.
 const BED_SPEED := 2.0
+
+const COOK_TICKS := 70
+
+## Une fournée : 2 rations brutes entrent, 2 repas sortent. La cuisine ne
+## multiplie pas la quantité, elle multiplie la VALEUR (cf. plus bas).
+const COOK_RAW := 2
+const COOK_MEALS := 2
+
+## Ce qu'un repas rend au besoin de faim. Du brut ne comble pas un
+## estomac vide : c'est toute la raison d'être du feu de camp.
+const RAW_NUTRITION := 0.45
+const MEAL_NUTRITION := 1.0
 
 ## Seuil de déclenchement de la cueillette : sous ce nombre de rations, la
 ## colonie envoie quelqu'un chercher à manger. C'est un besoin *collectif*,
@@ -86,6 +99,7 @@ static func _ranked(p: Pawn, sim: Sim) -> Array:
 		[_score(p, Kind.EAT, sim), Kind.EAT],
 		[_score(p, Kind.SLEEP, sim), Kind.SLEEP],
 		[_score(p, Kind.FORAGE, sim), Kind.FORAGE],
+		[_score(p, Kind.COOK, sim), Kind.COOK],
 		[_score(p, Kind.BUILD, sim), Kind.BUILD],
 		[_score(p, Kind.CHOP, sim), Kind.CHOP],
 		[STROLL_SCORE, Kind.STROLL],
@@ -139,6 +153,19 @@ static func arrive(p: Pawn, sim: Sim) -> void:
 		Kind.SLEEP:
 			# Arrivé au lit réservé.
 			_start_sleep(p, sim.tick_count, true)
+		Kind.COOK:
+			var fire := sim.buildings.at(p.target)
+			if fire == null or not fire.built \
+					or int(sim.stock.get(Sim.R_FOOD, 0)) < COOK_RAW:
+				_release_job(p, sim)
+				p.abandon()
+				return
+			# Les rations partent au feu tout de suite : elles ne doivent
+			# pas être mangeables pendant la cuisson.
+			sim.stock[Sim.R_FOOD] = int(sim.stock[Sim.R_FOOD]) - COOK_RAW
+			sim.board.complete(p.job_id)
+			p.job_id = 0
+			p.busy_ticks = COOK_TICKS
 		_:
 			p.abandon()
 
@@ -148,19 +175,31 @@ static func complete(p: Pawn, sim: Sim) -> void:
 	var tick := sim.tick_count
 	match p.intent:
 		Kind.EAT:
-			if int(sim.stock.get(Sim.R_FOOD, 0)) > 0:
+			# Un repas d'abord, du brut à défaut. Le stock a pu se vider
+			# pendant qu'il mangeait : dans ce cas il ne gagne rien et
+			# repartira chercher.
+			var gain := 0.0
+			if int(sim.stock.get(Sim.R_MEAL, 0)) > 0:
+				sim.stock[Sim.R_MEAL] = int(sim.stock[Sim.R_MEAL]) - 1
+				gain = MEAL_NUTRITION
+			elif int(sim.stock.get(Sim.R_FOOD, 0)) > 0:
 				sim.stock[Sim.R_FOOD] = int(sim.stock[Sim.R_FOOD]) - 1
-				p.needs.set_value(Needs.Kind.FOOD, 1.0, tick)
+				gain = RAW_NUTRITION
+			if gain > 0.0:
+				var v := p.needs.value(Needs.Kind.FOOD, tick)
+				p.needs.set_value(Needs.Kind.FOOD, v + gain, tick)
 		Kind.SLEEP:
 			p.needs.set_value(Needs.Kind.REST, 1.0, tick)
 			_release_bed(p, sim)
 		Kind.CHOP:
 			sim.stock[Sim.R_WOOD] = int(sim.stock.get(Sim.R_WOOD, 0)) + 1
+		Kind.COOK:
+			sim.stock[Sim.R_MEAL] = int(sim.stock.get(Sim.R_MEAL, 0)) + COOK_MEALS
 		Kind.BUILD:
-			# Le bois a été prélevé au début du chantier : ici, on livre.
 			var b := sim.buildings.at(p.target)
 			if b != null:
 				b.built = true
+				sim.sync_cook_jobs()
 	p.abandon()
 
 
@@ -168,26 +207,29 @@ static func complete(p: Pawn, sim: Sim) -> void:
 
 static func _score(p: Pawn, kind: int, sim: Sim) -> float:
 	var tick := sim.tick_count
+	var raw := int(sim.stock.get(Sim.R_FOOD, 0))
+	var meals := int(sim.stock.get(Sim.R_MEAL, 0))
 	match kind:
 		Kind.EAT:
-			if int(sim.stock.get(Sim.R_FOOD, 0)) <= 0:
+			if raw + meals <= 0:
 				return 0.0
 			return _urgency(p.needs.value(Needs.Kind.FOOD, tick))
 		Kind.SLEEP:
 			return _urgency(p.needs.value(Needs.Kind.REST, tick))
 		Kind.FORAGE:
-			if int(sim.stock.get(Sim.R_FOOD, 0)) >= FORAGE_STOCK_THRESHOLD:
+			# Le seuil porte sur les réserves totales : un stock de repas
+			# bien garni dispense d'aller cueillir.
+			if raw + meals >= FORAGE_STOCK_THRESHOLD:
 				return 0.0
 			return 0.35
-		Kind.CHOP:
-			# Score constant modéré, comme FORAGE. Pas de seuil sur le
-			# stock de bois : le joueur a désigné, on obéit.
-			return 0.30
+		Kind.COOK:
+			# Juste sous la cueillette : on remplit le garde-manger avant
+			# de cuisiner, mais on cuisine avant de bâtir.
+			return 0.34
 		Kind.BUILD:
-			# Construire passe devant couper (0.30) : le bois qui dort au
-			# stock ne sert à rien. Reste derrière cueillir (0.35) : on ne
-			# bâtit pas le ventre vide.
 			return 0.32
+		Kind.CHOP:
+			return 0.30
 	return 0.0
 
 
@@ -204,7 +246,6 @@ static func _begin(p: Pawn, kind: int, sim: Sim) -> bool:
 	p.intent = kind
 	match kind:
 		Kind.SLEEP:
-			# Un lit libre, sinon on dort par terre comme avant.
 			var bed := sim.buildings.nearest_free(Building.Kind.BED, p.x, p.y, sim.map)
 			if bed != null:
 				bed.reserved_by = p.id
@@ -216,8 +257,10 @@ static func _begin(p: Pawn, kind: int, sim: Sim) -> bool:
 			_start_sleep(p, sim.tick_count, false)
 			return true
 		Kind.EAT:
+			# On mange sur place : ce qu'on consomme est décidé à la fin,
+			# selon ce qui reste au stock à ce moment-là.
 			p.target = sim.map.index(p.x, p.y)
-			_start_eat(p, sim.tick_count)
+			p.busy_ticks = EAT_TICKS
 			return true
 		Kind.FORAGE:
 			var j := sim.board.claim(p.id, Job.Kind.FORAGE, p.x, p.y,
@@ -233,13 +276,21 @@ static func _begin(p: Pawn, kind: int, sim: Sim) -> bool:
 				return false
 			p.job_id = j.id
 			return _walk_to(p, j.target, sim)
+		Kind.COOK:
+			var j := sim.board.claim(p.id, Job.Kind.COOK, p.x, p.y,
+					sim.map, sim.tick_count)
+			if j == null:
+				return false
+			if int(sim.stock.get(Sim.R_FOOD, 0)) < COOK_RAW:
+				sim.board.release(j.id)
+				return false
+			p.job_id = j.id
+			return _walk_to(p, j.target, sim)
 		Kind.BUILD:
 			var j := sim.board.claim(p.id, Job.Kind.BUILD, p.x, p.y,
 					sim.map, sim.tick_count)
 			if j == null:
 				return false
-			# Vérification des moyens AVANT de partir : un pawn ne
-			# traverse pas la carte pour découvrir qu'il manque du bois.
 			var b := sim.buildings.at(j.target)
 			if b == null or b.built or int(sim.stock.get(Sim.R_WOOD, 0)) < b.cost():
 				sim.board.release(j.id)
@@ -310,14 +361,6 @@ static func _stroll_target(p: Pawn, map: SimMap, rng: RandomNumberGenerator) -> 
 		if map.is_walkable(x, y):
 			return map.index(x, y)
 	return -1
-
-
-## Manger consomme une ration au terme des EAT_TICKS. La pente sert juste
-## à ce que la barre remonte visuellement pendant l'action.
-static func _start_eat(p: Pawn, tick: int) -> void:
-	var v := p.needs.value(Needs.Kind.FOOD, tick)
-	p.needs.set_rate(Needs.Kind.FOOD, (1.0 - v) / float(EAT_TICKS), tick)
-	p.busy_ticks = EAT_TICKS
 
 
 ## Dormir : la pente est fixe, la durée s'adapte. Un pawn à moitié reposé

@@ -12,8 +12,8 @@
 |---|---|
 | **Dernière mise à jour** | 2026-07-27 |
 | **Phase actuelle** | Production — prototypage |
-| **Jalon en cours** | Jalon 1 (proto 0) — lot 1d.i en cours |
-| **Prochaine action** | Lot 1d.ii : feu de camp et cuisine |
+| **Jalon en cours** | Jalon 1 (proto 0) — lot 1d.ii en cours |
+| **Prochaine action** | Lot 1d.iii : cycle jour/nuit visible |
 
 ---
 
@@ -62,6 +62,8 @@
 | D30 | Les baies s'auto-postent ; les arbres ne se postent que par désignation du joueur | Deux régimes : survie automatique, production manuelle — le joueur ne micromanage pas la nourriture mais choisit où couper |
 | D31 | Un bâtiment est un chantier tant qu'il n'est pas `built` ; le coût est prélevé au début du travail, pas à la pose | Poser un plan doit être gratuit et réversible ; c'est le travail qui engage les ressources |
 | D32 | Vérification des moyens à la réservation du job, pas à l'arrivée | Un pawn ne traverse pas la carte pour découvrir qu'il manque du bois ; le repli du D26 joue immédiatement |
+| D33 | Le brut ne rassasie qu'à 45 % ; seul le cuisiné remplit | Rend la cuisine structurellement utile plutôt que décorative : la même récolte nourrit deux fois mieux |
+| D34 | Les jobs de cuisine sont recalculés périodiquement, pas postés à l'événement | Un feu n'est pas une ressource qui disparaît ; son job dépend d'un état de stock qui change sans cesse |
 
 ---
 

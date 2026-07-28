@@ -25,8 +25,8 @@ var _last_running_speed := 1
 var _accumulator := 0.0
 var _status := ""
 
-enum Brush { HARVEST = 0, BED = 1 }
-const BRUSH_LABELS := ["harvest", "bed"]
+enum Brush { HARVEST = 0, BED = 1, CAMPFIRE = 2 }
+const BRUSH_LABELS := ["harvest", "bed", "campfire"]
 
 var _brush := Brush.HARVEST
 var _dragging := false
@@ -108,6 +108,11 @@ func _apply_brush() -> void:
 				sim.place_blueprint(Building.Kind.BED, t.x, t.y)
 			else:
 				sim.remove_blueprint(t.x, t.y)
+		Brush.CAMPFIRE:
+			if _drag_designate:
+				sim.place_blueprint(Building.Kind.CAMPFIRE, t.x, t.y)
+			else:
+				sim.remove_blueprint(t.x, t.y)
 	renderer.queue_redraw()
 
 
@@ -169,11 +174,15 @@ func _update_hud() -> void:
 		"seed %d   %dx%d   %d pawns" % [
 			sim.world_seed, sim.map.width, sim.map.height, sim.pawns.size()
 		],
-		"stock: %d food   %d wood   jobs: %d free / %d taken   %d beds" % [
+		"stock: %d raw   %d meals   %d wood" % [
 			int(sim.stock.get(Sim.R_FOOD, 0)),
+			int(sim.stock.get(Sim.R_MEAL, 0)),
 			int(sim.stock.get(Sim.R_WOOD, 0)),
+		],
+		"jobs: %d free / %d taken   %d beds   %d fires" % [
 			_free_jobs(), sim.board.jobs.size() - _free_jobs(),
 			sim.buildings.count_built(Building.Kind.BED),
+			sim.buildings.count_built(Building.Kind.CAMPFIRE),
 		],
 		"lowest food %d%%   lowest rest %d%%   %d eating   %d foraging   %d asleep" % [
 			int(min_food * 100.0), int(min_rest * 100.0), eating, foraging, asleep
@@ -213,7 +222,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T:
 			_self_test()
 		KEY_B:
-			_brush = Brush.BED if _brush == Brush.HARVEST else Brush.HARVEST
+			_brush = (_brush + 1) % BRUSH_LABELS.size()
 
 func _set_speed(i: int) -> void:
 	speed_index = i

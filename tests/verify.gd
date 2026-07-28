@@ -38,7 +38,10 @@ func _initialize() -> void:
 	_test_chantier_consomme_du_bois()
 	_test_pawn_dort_dans_un_lit()
 	_test_chantier_sans_bois_ne_bloque_pas()
-
+	_test_cuisine_produit_des_repas()
+	_test_repas_nourrit_mieux_que_le_brut()
+	_test_cuisine_sans_matiere_ne_bloque_pas()
+	
 	print("=== %s ===" % ("TOUT PASSE" if _failures == 0 else "%d ÉCHEC(S)" % _failures))
 	quit(_failures)
 
@@ -521,3 +524,80 @@ func _test_chantier_sans_bois_ne_bloque_pas() -> void:
 	check("le chantier reste en attente", b != null and not b.built)
 	var j := s.board.find(Job.Kind.BUILD, s.map.index(t.x, t.y))
 	check("le job de construction est resté libre", j != null and j.is_free())
+	
+	## Pose un feu de camp déjà construit près d'un pawn. Renvoie -1 si la
+## carte ne s'y prête pas.
+func _place_fire_near(s: Sim, p: Pawn) -> int:
+	var t := _free_tile_near(s, p)
+	if t.x < 0:
+		return -1
+	var f := s.buildings.place(Building.Kind.CAMPFIRE, s.map.index(t.x, t.y), s.map)
+	if f == null:
+		return -1
+	f.built = true
+	return f.tile
+
+
+func _test_cuisine_produit_des_repas() -> void:
+	var s := _make(67)
+	var p: Pawn = s.pawns[0]
+	if _place_fire_near(s, p) < 0:
+		check("un feu de camp a pu être posé", false)
+		return
+
+	# Brut au-dessus du seuil de cueillette : personne ne part ramasser,
+	# la cuisine est la meilleure action disponible.
+	s.stock[Sim.R_FOOD] = 10
+	s.stock[Sim.R_MEAL] = 0
+	for q in s.pawns:
+		q.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+		q.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	s.sync_cook_jobs()
+
+	s.advance(Action.COOK_TICKS + Sim.IDLE_RETRY_TICKS * 4 + 60)
+	check("des repas ont été cuisinés",
+		int(s.stock[Sim.R_MEAL]) >= Action.COOK_MEALS,
+		"meals=%d" % int(s.stock[Sim.R_MEAL]))
+	check("le brut a été consommé", int(s.stock[Sim.R_FOOD]) < 10,
+		"raw=%d" % int(s.stock[Sim.R_FOOD]))
+
+
+## La raison d'être du feu de camp, en un test.
+func _test_repas_nourrit_mieux_que_le_brut() -> void:
+	var a := _make(71)
+	a.stock[Sim.R_FOOD] = 1
+	a.stock[Sim.R_MEAL] = 0
+	var pa: Pawn = a.pawns[0]
+	pa.needs.set_value(Needs.Kind.FOOD, 0.0, a.tick_count)
+	a.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS * 2 + 10)
+	var after_raw := pa.needs.value(Needs.Kind.FOOD, a.tick_count)
+	check("du brut ne rassasie que partiellement",
+		after_raw > 0.3 and after_raw < 0.7, "faim=%.2f" % after_raw)
+
+	var b := _make(71)
+	b.stock[Sim.R_FOOD] = 0
+	b.stock[Sim.R_MEAL] = 1
+	var pb: Pawn = b.pawns[0]
+	pb.needs.set_value(Needs.Kind.FOOD, 0.0, b.tick_count)
+	b.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS * 2 + 10)
+	var after_meal := pb.needs.value(Needs.Kind.FOOD, b.tick_count)
+	check("un repas rassasie complètement", after_meal > 0.9,
+		"faim=%.2f" % after_meal)
+
+
+func _test_cuisine_sans_matiere_ne_bloque_pas() -> void:
+	var s := _make(73)
+	var p: Pawn = s.pawns[0]
+	var tile := _place_fire_near(s, p)
+	if tile < 0:
+		return
+
+	s.stock[Sim.R_FOOD] = 10
+	s.sync_cook_jobs()
+	check("le feu poste un job quand il y a de quoi",
+		s.board.find(Job.Kind.COOK, tile) != null)
+
+	s.stock[Sim.R_FOOD] = 0
+	s.sync_cook_jobs()
+	check("le job disparaît quand il n'y a plus rien",
+		s.board.find(Job.Kind.COOK, tile) == null)

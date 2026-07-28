@@ -21,6 +21,8 @@ const COLOR_PAWN_CHOPPING := Color("a08050")
 const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
 const COLOR_PAWN_BUILDING := Color("c9b458")
 const COLOR_BED := Color("8a6a4f")
+const COLOR_CAMPFIRE := Color("b5552f")
+const COLOR_PAWN_COOKING := Color("e0662b")
 const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
 const PAWN_PX := 5
 
@@ -71,7 +73,7 @@ func _draw() -> void:
 		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
 		var by := float(sim.map.y_of(b.tile)) * TILE_PX
 		var r := Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2)
-		draw_rect(r, COLOR_BED if b.built else COLOR_BLUEPRINT)
+		draw_rect(r, _building_color(b))
 
 	var size := Vector2(PAWN_PX, PAWN_PX)
 	var centering := Vector2.ONE * ((TILE_PX - PAWN_PX) * 0.5)
@@ -151,4 +153,11 @@ func _pawn_color(p: Pawn) -> Color:
 			return COLOR_PAWN_CHOPPING
 		Action.Kind.BUILD:
 			return COLOR_PAWN_BUILDING
+		Action.Kind.COOK:
+			return COLOR_PAWN_COOKING
 	return COLOR_PAWN
+
+func _building_color(b: Building) -> Color:
+	if not b.built:
+		return COLOR_BLUEPRINT
+	return COLOR_CAMPFIRE if b.kind == Building.Kind.CAMPFIRE else COLOR_BED

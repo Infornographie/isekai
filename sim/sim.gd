@@ -34,7 +34,14 @@ const BOARD_SWEEP_INTERVAL := 100
 ## Clefs du stock. Deux constantes, deux ressources : on est au proto (D13).
 ## Le jour où il y en a dix, elles vivront ailleurs.
 const R_WOOD := "wood"
+## Nourriture brute, telle que cueillie.
 const R_FOOD := "food"
+## Nourriture cuisinée. Rassasie deux fois mieux (cf. Action).
+const R_MEAL := "meal"
+
+## Au-delà de ce stock de repas, on arrête de cuisiner. Sans plafond, la
+## colonie passerait sa vie aux fourneaux.
+const MEAL_TARGET := 8
 
 var world_seed: int = 0
 var tick_count: int = 0
@@ -48,7 +55,7 @@ var pawns: Array[Pawn] = []
 
 ## Stock global de la colonie. Volontairement plat : pas de coffres, pas
 ## de zones, pas d'objet Stockpile. La logistique spatiale est du Jalon 3.
-var stock := {R_WOOD: 0, R_FOOD: 0}
+var stock := {R_WOOD: 0, R_FOOD: 0, R_MEAL: 0}
 var board := JobBoard.new()
 var buildings := Buildings.new()
 
@@ -67,7 +74,7 @@ func setup(p_seed: int, w: int, h: int) -> void:
 	map.generate(p_seed)
 	pawns.clear()
 	_next_pawn_id = 1
-	stock = {R_WOOD: 0, R_FOOD: 0}
+	stock = {R_WOOD: 0, R_FOOD: 0, R_MEAL: 0}
 	board = JobBoard.new()
 	buildings = Buildings.new()
 	# Poste les jobs de cueillette pour toutes les baies présentes à la
@@ -83,6 +90,7 @@ func tick() -> void:
 	_regrow()
 	if tick_count % BOARD_SWEEP_INTERVAL == 0:
 		board.sweep_stale(tick_count)
+		sync_cook_jobs()
 	for p in pawns:
 		_tick_pawn(p)
 
@@ -130,6 +138,28 @@ func _post_forage_jobs_for_map() -> void:
 	for i in map.resources.size():
 		if map.resources[i] == Tiles.Res.BERRY:
 			board.post(Job.Kind.FORAGE, i)
+
+
+## Aligne les jobs de cuisine sur l'état du stock. Un feu de camp n'est
+## pas une ressource qui disparaît : son job va et vient au gré des
+## réserves, il n'est donc ni posté à la construction ni retiré à l'usage,
+## mais recalculé périodiquement.
+##
+## Public : appelée par le balayage ET à la fin d'une construction, pour
+## qu'un feu tout neuf se mette au travail sans attendre le prochain
+## balayage.
+func sync_cook_jobs() -> void:
+	var wanted := int(stock.get(R_MEAL, 0)) < MEAL_TARGET \
+		and int(stock.get(R_FOOD, 0)) >= Action.COOK_RAW
+	for b in buildings.all:
+		if b.kind != Building.Kind.CAMPFIRE or not b.built:
+			continue
+		var j := board.find(Job.Kind.COOK, b.tile)
+		if wanted and j == null:
+			board.post(Job.Kind.COOK, b.tile)
+		elif not wanted and j != null and j.is_free():
+			board.complete(j.id)
+			
 
 ## Le joueur désigne une tuile. Si elle contient une ressource récoltable
 ## qui n'a pas encore de job, on en poste un. Idempotent.

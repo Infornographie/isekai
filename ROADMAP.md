@@ -75,10 +75,11 @@
 - [x] Lits : réservation, sommeil deux fois plus rapide
 - [x] Validé à l'écran
 
-**1d.ii — Cuisine `à faire`**
-- [ ] Feu de camp constructible
-- [ ] Job « cuisiner » : rations brutes → repas
-- [ ] Manger un repas rassasie mieux que du brut
+**1d.ii — Cuisine `fait`**
+- [x] Feu de camp constructible
+- [x] Job « cuisiner » : rations brutes → repas
+- [x] Manger un repas rassasie mieux que du brut
+- [x] Validé à l'écran
 
 **1d.iii — Jour et nuit `à faire`**
 - [ ] Cycle jour/nuit visible au rendu

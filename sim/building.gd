@@ -12,12 +12,13 @@ extends RefCounted
 
 enum Kind {
 	BED = 0,
+	CAMPFIRE = 1,
 }
 
 ## Indexés par Kind. Un tableau plutôt qu'un dictionnaire : les valeurs
 ## de l'enum sont figées, elles partent dans les sauvegardes.
-const COST_WOOD := [3]
-const BUILD_TICKS := [90]
+const COST_WOOD := [3, 5]
+const BUILD_TICKS := [90, 120]
 
 var id: int = 0
 var kind: int = Kind.BED

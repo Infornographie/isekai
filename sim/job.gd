@@ -13,6 +13,7 @@ enum Kind {
 	FORAGE = 0,
 	CHOP = 1,
 	BUILD = 2,
+	COOK = 3,
 }
 
 ## Durée maximale d'une réservation. Un pawn qui n'a pas achevé son job
