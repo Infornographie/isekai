@@ -67,7 +67,7 @@
 | D44 | `ResourceDefs` : source unique pour ressources, nutrition et recettes | Même logique que D43 ; les constantes étaient éparpillées dans `Action` |
 | D45 | `action.gd` découpé par type d'action (`sim/actions/act_*.gd`) | C'est la dimension qui grandit ; chaque action est une unité cohérente (D40) |
 | D46 | `advance(n)` sur `Sim` : N ticks d'un coup | Fondation de l'accéléré, des tests, et de la sim hors-écran (3.5) — aurait dû exister depuis le Jalon 0 |
-| D47 | Les arbres tech/recettes sont débloqués par race recueillie, pas par un arbre global unique | Branche P4 (vivre-ensemble) sur un système concret ; réutilise `BuildingDefs`/`ResourceDefs` (D43/D44) sans les repenser |
+| D47 | Les arbres tech/recettes sont débloqués par race recueillie, pas par un arbre global unique | Branche P4 (vivre-ensemble) sur un système concret ; réutilise `BuildingDefs`/`ResourceDefs` sans les repenser |
 | D48 | Pas d'humains jouables ; ils restent adversaires/événements extérieurs | Trope Slime/Farming assumé, donne de la couleur au monde extérieur dur |
 | D49 | Races en trois catégories (peuples / humanoïdes monstrueux / monstres), sans hiérarchie morale, seulement une friction de départ différente | Cohérent avec P4 ; laisse de la place à des populations très différentes (courante/rare/unique) |
 | D50 | Recettes génériques (lit, mur) + matériaux qui portent la variation, jamais un objet par race | Évite l'explosion de contenu ; le système reste fermé et lisible (C3) |
@@ -79,7 +79,7 @@
 ## Questions ouvertes
 
 - **Nom de code du projet** — à trouver.
-- **Liste des pouvoirs de réincarnation** — reportée volontairement, à traiter vers le Jalon 5.
+- **Liste des pouvoirs de réincarnation** — reportée volontairement, à traiter vers le Jalon 6.
 - Combien de pawns viser réellement au maximum ? (100 est l'hypothèse de travail)
 - Le protagoniste est-il contrôlé directement au clavier, ou par ordres prioritaires ?
 - Comment le joueur visualise-t-il l'autonomie d'un personnage ? (lisibilité de P3)

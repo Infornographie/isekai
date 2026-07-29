@@ -89,15 +89,22 @@ sans intervention. 29 assertions headless.
 
 ---
 
-## Jalon 5 — Relations et autonomie `à faire`
+## Jalon 5 — Relations, races et autonomie `à faire`
 
-**Objectif :** brancher P3 sur la boucle de délégation.
+**Objectif :** brancher P3 et P4 sur la boucle de délégation.
 
 - [ ] Graphe de relations + scalaire d'affection (données d'abord)
 - [ ] **Autonomie indexée sur l'attachement** : exécution littérale → initiative → gestion de crise
 - [ ] Relations entre PNJ, couples, refus, départs
 - [ ] Lignées et enfants, héritage de traits
 - [ ] Personnalités influençant les préférences de travail et les affinités
+- [ ] `RaceDefs` : catégorie, population cible, compatibilité de reproduction, puissance individuelle, skill_multipliers, préférences d'environnement
+- [ ] Paliers d'affection génériques (présence / habitat / collaboration / lien) + satisfaction/grève/départ
+- [ ] Préférences individuelles (base + poids race + poids traits) sur quelques axes génériques
+- [ ] Recettes à deux tiers : base (protagoniste, toujours dispo) / tradition (par race, via matériau, pas objet dédié)
+- [ ] Champ `unlocked_by_race` + `min_affection` sur `BuildingDefs`/`ResourceDefs`
+- [ ] Premières races implémentées : Elfe, Nain, Beastman (base) puis Gobelin, Orc, Oni (monstrueux), Araignée géante, Dragon (uniques)
+- [ ] Au moins un combo de recette inter-races en test
 
 **Critère de succès :** s'absenter volontairement d'une zone parce qu'on fait confiance à quelqu'un.
 
@@ -113,16 +120,6 @@ sans intervention. 29 assertions headless.
 - [ ] Choix d'un pouvoir unique jamais rechoisissable
 - [ ] Premier lot de 4-5 pouvoirs **orthogonaux** (déplacement du goulot, pas ajout de puissance)
 - [ ] Traces persistantes d'une vie à l'autre (artefacts, lignées, techniques)
-- [ ] Recettes à deux tiers : base (protagoniste, toujours dispo) / tradition (par race, qualité supérieure sur le même objet)
-- [ ] Champ `unlocked_by_race` + `min_affection` sur `BuildingDefs`/`ResourceDefs`
-- [ ] Au moins un combo inter-races en test
-- [ ] `RaceDefs` : catégorie, population cible, compatibilité de reproduction, puissance individuelle, skill_multipliers, préférences d'environnement
-- [ ] Recettes à deux tiers : base (protagoniste, toujours dispo) / tradition (par race, via matériau, pas objet dédié)
-- [ ] Champ `unlocked_by_race` sur `BuildingDefs`/`ResourceDefs` (matériaux)
-- [ ] Paliers d'affection génériques (présence / habitat / collaboration / lien) + satisfaction/grève/départ
-- [ ] Préférences individuelles (base + poids race + poids traits) sur quelques axes génériques
-- [ ] Premières races implémentées : Elfe, Nain, Beastman (base) puis Gobelin, Orc, Oni (monstrueux), Araignée géante, Dragon (uniques)
-- [ ] Au moins un combo de recette inter-races en test
 
 **Critère de succès :** la seconde vie donne envie *à cause* de la première, pas malgré elle.
 

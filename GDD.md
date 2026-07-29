@@ -110,8 +110,7 @@ construire, pas seulement qui peut le faire.
 - **Monstres** — rarement des colons au sens propre, populations minimales voire
   uniques, puissance individuelle élevée. Ex. : Araignée géante, Dragon.
 
-Chaque race porte, en données (`RaceDefs`, symétrique de `BuildingDefs`/`ResourceDefs`,
-D43/D44) :
+Chaque race porte, en données (`RaceDefs`, symétrique de `BuildingDefs`/`ResourceDefs`) :
 - `catégorie` (peuple / humanoïde monstrueux / monstre)
 - `population_cible` (courante / rare / unique)
 - `compatibilité_reproduction` (groupes de croisement possibles, cf. 3.6)
