@@ -64,6 +64,12 @@
 | D32 | Vérification des moyens à la réservation du job, pas à l'arrivée | Un pawn ne traverse pas la carte pour découvrir qu'il manque du bois ; le repli du D26 joue immédiatement |
 | D33 | Le brut ne rassasie qu'à 45 % ; seul le cuisiné remplit | Rend la cuisine structurellement utile plutôt que décorative : la même récolte nourrit deux fois mieux |
 | D34 | Les jobs de cuisine sont recalculés périodiquement, pas postés à l'événement | Un feu n'est pas une ressource qui disparaît ; son job dépend d'un état de stock qui change sans cesse |
+| D47 | Les arbres tech/recettes sont débloqués par race recueillie, pas par un arbre global unique | Branche P4 (vivre-ensemble) sur un système concret ; réutilise `BuildingDefs`/`ResourceDefs` (D43/D44) sans les repenser |
+| D48 | Pas d'humains jouables ; ils restent adversaires/événements extérieurs | Trope Slime/Farming assumé, donne de la couleur au monde extérieur dur |
+| D49 | Races en trois catégories (peuples / humanoïdes monstrueux / monstres), sans hiérarchie morale, seulement une friction de départ différente | Cohérent avec P4 ; laisse de la place à des populations très différentes (courante/rare/unique) |
+| D50 | Recettes génériques (lit, mur) + matériaux qui portent la variation, jamais un objet par race | Évite l'explosion de contenu ; le système reste fermé et lisible (C3) |
+| D51 | Paliers d'affection en 4 niveaux (présence / habitat / collaboration / lien), les deux premiers collectifs, les deux derniers individuels | Réutilise le scalaire d'affection existant (3.6) plutôt qu'un nouveau système ; cohérent avec P2 (l'échelle change la nature du problème) appliqué à une race |
+| D52 | Satisfaction de race distincte du palier acquis ; grève = suspension, pas perte ; départ définitif seulement après grève prolongée | Donne une vraie tension de gestion sans punir un incident isolé ; les liens romantiques (palier 3) peuvent retenir des individus malgré tout |
 
 ---
 
@@ -74,6 +80,8 @@
 - Combien de pawns viser réellement au maximum ? (100 est l'hypothèse de travail)
 - Le protagoniste est-il contrôlé directement au clavier, ou par ordres prioritaires ?
 - Comment le joueur visualise-t-il l'autonomie d'un personnage ? (lisibilité de P3)
+- Seuils exacts de satisfaction (déclenchement grève / sortie de grève / durée avant départ) — à calibrer en jeu, pas figés dans le design.
+- Liste précise des `skill_multipliers` par race — à faire au moment de l'implémentation (Jalon 5).
 
 ---
 

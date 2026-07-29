@@ -95,6 +95,92 @@ sont les anciens de la troisième. Fort payoff émotionnel, coût technique dér
 **Stratégie :** implémenter les **données tôt** (graphe, affection, parenté), le **contenu tard**
 (événements, dialogues, scènes).
 
+### 3.7 Races et arbres technologiques
+
+Recueillir une espèce ne fait pas qu'ajouter des pawns : ça débloque une branche
+de recettes/bâtiments propre à sa culture. Ça transforme P4 en système concret —
+accueillir quelqu'un de différent élargit littéralement ce qui est *possible* à
+construire, pas seulement qui peut le faire.
+
+#### Trois catégories de races (friction de départ différente, pas de hiérarchie morale)
+
+- **Peuples** — sociables par défaut, friction de départ faible. Ex. : Elfe, Nain, Beastman.
+- **Humanoïdes monstrueux** — friction de départ forte (peur, préjugés), fort potentiel
+  une fois l'affection montée. Ex. : Gobelin, Orc, Oni.
+- **Monstres** — rarement des colons au sens propre, populations minimales voire
+  uniques, puissance individuelle élevée. Ex. : Araignée géante, Dragon.
+
+Chaque race porte, en données (`RaceDefs`, symétrique de `BuildingDefs`/`ResourceDefs`,
+D43/D44) :
+- `catégorie` (peuple / humanoïde monstrueux / monstre)
+- `population_cible` (courante / rare / unique)
+- `compatibilité_reproduction` (groupes de croisement possibles, cf. 3.6)
+- `puissance_individuelle`
+- `skill_multipliers` (bonus/malus par catégorie de compétence — pas par action)
+- préférences d'environnement (voir couche individuelle plus bas)
+
+Pas d'humains parmi les races jouables : ils restent des adversaires / événements
+extérieurs (trope Slime/Farming, cf. §6).
+
+#### Matériaux, recettes, objets avancés (trois couches de déblocage)
+
+| Couche | Débloqué par | Exemple |
+|---|---|---|
+| Matériau | Inclusion de la race (immédiat) | Bois dispo dès qu'un elfe rejoint |
+| Recette | Palier d'affection (voir ci-dessous) | « Lit en bois » devient constructible |
+| Objet avancé | Tech/magie (recherche) | Lit enchanté, forge à haute température |
+
+Les recettes restent génériques (« lit », « mur »), jamais un objet par race
+(pas de `lit_elfique_à_baldaquin`) : c'est le **matériau** compatible qui porte
+la variation (stats de confort, coût, résistance), pas un nouveau nom d'objet.
+Un matériau incongru (pain d'épice en mur) reste possible en théorie — le
+système ne l'exclut pas en dur, il aura juste des stats ridicules.
+
+#### Paliers d'affection (framework générique, identique pour toute race)
+
+| Palier | Portée | Condition | Débloque |
+|---|---|---|---|
+| 0 — Présence | Collectif | La race rejoint la colonie | Matériaux de sa culture + recettes de base déjà existantes |
+| 1 — Habitat | Collectif | **Tous** les individus vivants de la race ont un logement adapté à leurs préférences, au même moment | Recettes spécifiques (cuisine, objets de confort un cran au-dessus) |
+| 2 — Collaboration | Individuel | Affection moyenne des individus franchit un seuil | Bonus de compétence à plein, combos inter-races, autonomie qui monte (P3) |
+| 3 — Lien | Individuel | Affection forte d'un pawn précis | Romance, reproduction, lignées (3.6) |
+
+Le palier 1 ne se perd jamais une fois atteint (`milestone_reached`), même si
+un individu se retrouve mal logé ensuite — mais l'accès qu'il donne peut être
+**suspendu** (voir satisfaction/grève).
+
+#### Satisfaction, grève, départ
+
+Chaque race porte, en plus du palier acquis, une **satisfaction** continue
+(moyenne de l'état individuel pertinent — qualité de logement pour le palier 1).
+Sous un seuil bas : **grève**, l'accès au palier concerné est suspendu (pas
+perdu) jusqu'à ce que la satisfaction remonte au-dessus d'un second seuil,
+plus haut que celui de déclenchement (hystérésis, évite le flicker).
+
+Si la grève dure trop longtemps (compteur qui s'incrémente en grève, remis à
+zéro hors grève), **tous les individus de la race quittent la colonie**, sauf
+ceux retenus par un lien fort (palier 3, romance) avec un autre pawn de la
+colonie. Un pawn retenu ainsi ne pardonne rien : sa satisfaction reste basse,
+la situation continue de coûter. Si la race entière part, son `milestone_reached`
+du palier 1 retombe (plus personne à loger, plus de « tous logés »).
+
+#### Couche individuelle : préférences
+
+Au-delà des préférences de race, chaque pawn a ses propres préférences
+d'environnement, calculées comme :
+
+préférence_finale(pawn, axe) = base_individuelle (bruit léger, ex. ±0.1)
++ poids_race(axe) [facteur dominant]
++ poids_traits(axe) [1-2 traits par pawn]
+
+
+Axes génériques, peu nombreux, pour rester lisibles (pas un axe par matériau) :
+confort matériel, luminosité/exposition, densité sociale, température, ordre/propreté.
+Le joueur voit un résumé en tags (« préfère : calme, lumière »), jamais les
+chiffres bruts. Cette même structure de données sert plus tard à scorer le
+sommeil, les affinités sociales (3.6) et l'acceptation de tâches — un seul
+système, plusieurs usages (C3).
+
 ---
 
 ## 4. Contraintes techniques structurantes
@@ -122,7 +208,7 @@ projets que la dette technique.
 
 ## 5. Hors périmètre (volontairement reporté)
 
-Combat détaillé · arbre technologique · saisons · cartes multiples · système de moral complet ·
+Combat détaillé · saisons · cartes multiples · système de moral complet ·
 monde extérieur dark · génération de map élaborée · contenu narratif écrit.
 
 Ce sont des **couches de profondeur** à poser sur une boucle qui marche déjà.

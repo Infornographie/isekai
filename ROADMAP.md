@@ -147,6 +147,16 @@
 - [ ] Choix d'un pouvoir unique jamais rechoisissable
 - [ ] Premier lot de 4-5 pouvoirs **orthogonaux** (déplacement du goulot, pas ajout de puissance)
 - [ ] Traces persistantes d'une vie à l'autre (artefacts, lignées, techniques)
+- [ ] Recettes à deux tiers : base (protagoniste, toujours dispo) / tradition (par race, qualité supérieure sur le même objet)
+- [ ] Champ `unlocked_by_race` + `min_affection` sur `BuildingDefs`/`ResourceDefs`
+- [ ] Au moins un combo inter-races en test
+- [ ] `RaceDefs` : catégorie, population cible, compatibilité de reproduction, puissance individuelle, skill_multipliers, préférences d'environnement
+- [ ] Recettes à deux tiers : base (protagoniste, toujours dispo) / tradition (par race, via matériau, pas objet dédié)
+- [ ] Champ `unlocked_by_race` sur `BuildingDefs`/`ResourceDefs` (matériaux)
+- [ ] Paliers d'affection génériques (présence / habitat / collaboration / lien) + satisfaction/grève/départ
+- [ ] Préférences individuelles (base + poids race + poids traits) sur quelques axes génériques
+- [ ] Premières races implémentées : Elfe, Nain, Beastman (base) puis Gobelin, Orc, Oni (monstrueux), Araignée géante, Dragon (uniques)
+- [ ] Au moins un combo de recette inter-races en test
 
 **Critère de succès :** la seconde vie donne envie *à cause* de la première, pas malgré elle.
 
