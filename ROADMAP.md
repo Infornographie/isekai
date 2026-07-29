@@ -10,90 +10,57 @@
 
 ## Jalon 0 — Squelette de simulation `fait`
 
-**Objectif :** poser la fondation architecturale (C1). Rien de jouable.
-
-- [x] Objet `Sim` : données pures, aucune dépendance au rendu
-- [x] Boucle de tick fixe (~10/s) découplée du framerate
-- [x] Vitesses x1 / x3 / x10 / pause
-- [x] Grille + génération de map minimale (bruit Perlin, 3 types de tuiles, 2 ressources)
-- [x] Rendu minimal : carrés colorés lisant l'état de `Sim`
-- [x] Sérialisation / désérialisation de `Sim` (sauvegarde)
-
-**Critère de succès :** la sim tourne, on peut la sauvegarder, la recharger, et l'accélérer.
-**Atteint** — 15 assertions headless + validation visuelle. Découplage framerate mesuré :
-10 s simulées donnent 99-100 ticks à 20, 60 et 144 fps.
+Fondation architecturale (C1) : `Sim` en données pures, tick fixe découplé du framerate,
+vitesses x1/x3/x10/pause, grille Perlin, rendu par texture, sérialisation complète.
+15 assertions headless. Découplage framerate vérifié à 20, 60 et 144 fps.
 
 ---
 
-## Jalon 1 — Proto 0 : « est-ce que ça a l'air vivant ? » `en cours`
+## Jalon 1 — Proto 0 : « est-ce que ça a l'air vivant ? » `fait`
 
-**Objectif :** valider que regarder des pawns autonomes est intéressant.
-
-### Lot 1a — Déplacement `fait`
-- [x] Structure `Pawn` (données pures) + sérialisation
-- [x] Pathfinding A* sur grille (`AStarGrid2D`)
-- [x] Rendu des pawns avec interpolation entre tuiles
-- [x] Validé à l'écran
-
-### Lot 1b — Besoins et décision `en cours`
-- [x] Besoins : faim, sommeil (calcul paresseux, cf. C2)
-- [x] IA utilitaire : scoring des actions disponibles, prise de la meilleure
-- [x] Actions manger / dormir
-- [x] Suppression de l'échafaudage `Sim._wander()` (dette du lot 1a)
-- [x] Repli ordonné quand une action ne peut pas démarrer
-- [x] Repousse des baies et désynchronisation des besoins à la naissance
-- [x] Validé à l'écran
-
-### Lot 1c — Travail `en cours`
-
-**1c.i — Ressources et stock `fait`**
-- [x] Stock global (nourriture, bois) sur Sim, sérialisé
-- [x] Action `FORAGE` : récolter une baie et déposer au stock
-- [x] Manger consomme au stock, plus sur la carte
-- [x] HUD affiche le stock
-
-**1c.ii — File de jobs et bûcheronnage `fait`**
-- [x] File de jobs globale avec réservation
-- [x] `FORAGE` passe par la file (fin des ruées)
-- [x] Balayage périodique des jobs bloqués
-- [x] Job « couper du bois »
-
-**1c.iii — Désignations `fait`**
-- [x] Le joueur peint une zone (clic gauche) / annule (clic droit)
-- [x] Les jobs correspondants entrent dans la file
-- [x] Surlignage visuel des tuiles désignées
-- [x] Validé à l'écran
-
-**Culture des baies** — devenue optionnelle : la repousse automatique du lot 1b tient à 5-50 pawns. Reportée au Jalon 2 ou 3 si le stock devient insuffisant à grande échelle.
-
-### Lot 1d — Vie `en cours`
-
-**1d.i — Construction et lits `fait`**
-- [x] Bâtiments persistants (chantier → construit), sérialisés
-- [x] Job « construire », coût en bois prélevé au début du travail
-- [x] Pinceau de construction (`B`), pose et annulation
-- [x] Lits : réservation, sommeil deux fois plus rapide
-- [x] Validé à l'écran
-
-**1d.ii — Cuisine `fait`**
-- [x] Feu de camp constructible
-- [x] Job « cuisiner » : rations brutes → repas
-- [x] Manger un repas rassasie mieux que du brut
-- [x] Validé à l'écran
-
-**1d.iii — Jour et nuit `à faire`**
-- [ ] Cycle jour/nuit visible au rendu
-- [ ] Le sommeil suit la nuit plutôt que la seule fatigue
-
-**Démolition d'un bâtiment fini ne rend pas le bois** — récupération partielle à voir au Jalon 3 avec la logistique.
-
-**Critère de succès : regarder l'écran deux minutes sans rien faire et trouver ça intéressant.**
+Pawns autonomes : pathfinding A*, besoins paresseux (faim, sommeil), IA utilitaire avec
+repli ordonné, file de jobs avec réservation. Cueillette, bûcheronnage, construction
+(lits, feu de camp), cuisine (brut → repas), désignations peintes, cycle jour/nuit.
+La boucle cueillir → cuisiner → manger et couper → construire → mieux dormir tourne
+sans intervention. 29 assertions headless.
 
 ---
 
-## Jalon 2 — Proto 1 : « est-ce que déléguer est fun ? » `à faire`
+## Jalon 2 — Architecture extensible + lisibilité `à faire`
+
+**Objectif :** rendre le projet extensible et lisible avant d'ajouter du contenu.
+
+### Lot 2a — Architecture extensible `fait`
+- [x] Définitions de bâtiments en données (`BuildingDefs`) : coût, durée, couleur
+- [x] Définitions de ressources et recettes au même endroit (`ResourceDefs`)
+- [x] Découper `action.gd` : un fichier par type d'action (`sim/actions/`)
+- [x] Le renderer lit les définitions au lieu de coder ses couleurs en dur
+- [x] Le HUD et les brushes lisent le registre au lieu d'énumérer les types
+
+### Lot 2b — Placeholder graphique `à faire`
+- [ ] Passer à 16 ou 32 px par tuile
+- [ ] Sprites placeholder reconnaissables (bonhomme, arbre, lit, feu, baie)
+- [ ] Info d'état visible au-dessus du pawn (icône ou barre), plus encodée dans la couleur
+- [ ] Pipeline de sprites posée (chargement depuis les définitions)
+
+**Critère de succès :** ajouter un nouveau type de bâtiment en touchant UN fichier de définition + son sprite.
+
+### Lot 2c — Contenu minimal `à faire`
+- [ ] 2-3 nouvelles activités ou bâtiments via la nouvelle archi (à définir le moment venu)
+- [ ] Suffisamment de choses à gérer pour que l'absence du protagoniste se fasse sentir au Jalon 3
+
+**Critère de succès :** ajouter un nouveau type de bâtiment en touchant UN fichier de définition + son sprite.
+
+---
+
+## Jalon 3 — Proto 1 : « est-ce que déléguer est fun ? » `à faire`
 
 **Objectif :** valider le pilier P1. C'est le jalon décisif du projet.
+
+> **Prérequis :** l'archi du Jalon 2 doit permettre d'ajouter du contenu
+> sans toucher six fichiers. Le protagoniste a besoin d'un monde assez riche
+> pour que son absence se fasse sentir — 2-3 activités supplémentaires seront
+> ajoutées via la nouvelle archi avant d'attaquer le contrôle direct.
 
 - [ ] Protagoniste : contrôle direct, stats ~x10, un seul corps
 - [ ] Sa présence accélère massivement une tâche
@@ -107,7 +74,7 @@
 
 ---
 
-## Jalon 3 — Montée en échelle `à faire`
+## Jalon 4 — Montée en échelle `à faire`
 
 **Objectif :** valider le pilier P2 (le problème change de nature).
 
@@ -117,13 +84,12 @@
 - [ ] Formation : un pawn peut apprendre d'un autre
 - [ ] Équipes / assignation de rôles
 - [ ] Invalidation ponctuelle du `Pathfinder` au lieu de la reconstruction complète (dette du lot 1a)
-- [ ] Index spatial DANS la file de jobs si elle grossit trop (le scan carte a été résolu au lot 1c.ii)
 
 **Critère de succès :** à 50 pawns, la gestion ressemble à un métier différent de celle à 15.
 
 ---
 
-## Jalon 4 — Relations et autonomie `à faire`
+## Jalon 5 — Relations et autonomie `à faire`
 
 **Objectif :** brancher P3 sur la boucle de délégation.
 
@@ -137,7 +103,7 @@
 
 ---
 
-## Jalon 5 — Mort et réincarnation `à faire`
+## Jalon 6 — Mort et réincarnation `à faire`
 
 **Objectif :** boucler la structure méta.
 
@@ -162,7 +128,7 @@
 
 ---
 
-## Jalon 6 — Vertical slice `à faire`
+## Jalon 7 — Vertical slice `à faire`
 
 - [ ] Direction artistique et sprites
 - [ ] UI propre
@@ -175,4 +141,4 @@
 ## Backlog (non planifié)
 
 Combat · arbre technologique · saisons · cartes multiples · moral complet · monde extérieur dark ·
-génération de map élaborée · contenu narratif écrit · modding.
+génération de map élaborée · contenu narratif écrit · modding · index spatial dans la file de jobs.

@@ -41,6 +41,11 @@ func _initialize() -> void:
 	_test_cuisine_produit_des_repas()
 	_test_repas_nourrit_mieux_que_le_brut()
 	_test_cuisine_sans_matiere_ne_bloque_pas()
+	_test_cycle_lumiere()
+	_test_nuit_favorise_le_sommeil()
+	_test_partie_commence_de_jour()
+	_test_nuit_dort_jusqu_au_matin()
+	_test_pas_de_sieste_de_jour()
 	
 	print("=== %s ===" % ("TOUT PASSE" if _failures == 0 else "%d ÉCHEC(S)" % _failures))
 	quit(_failures)
@@ -58,6 +63,16 @@ func _make(p_seed: int = 42, w: int = 64, h: int = 48) -> Sim:
 	var s := Sim.new()
 	s.setup(p_seed, w, h)
 	return s
+
+
+## Neutralise tous les pawns sauf le premier : besoins comblés, pas
+## d'interférence avec le test. Appeler APRÈS avoir réglé le stock.
+func _isolate_pawn(s: Sim, p: Pawn) -> void:
+	for q in s.pawns:
+		if q != p:
+			q.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+			q.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+			q.busy_ticks = 9999  # gelé : ne décidera jamais pendant le test
 
 
 # --- Tests -------------------------------------------------------------
@@ -79,8 +94,9 @@ func _test_tick_avance() -> void:
 	var t0 := s.tick_count
 	s.tick()
 	check("tick() avance l'horloge", s.tick_count == t0 + 1)
+	var day_before := s.day()
 	s.advance(Clock.TICKS_PER_DAY)
-	check("une journée = %d ticks" % Clock.TICKS_PER_DAY, s.day() == 1,
+	check("une journée = %d ticks" % Clock.TICKS_PER_DAY, s.day() == day_before + 1,
 		"jour=%d tick=%d" % [s.day(), s.tick_count])
 
 
@@ -88,6 +104,7 @@ func _test_save_load() -> void:
 	var s := _make(7)
 	s.advance(1234)
 	var before := s.checksum()
+	var expected_tick := s.tick_count
 
 	var path := "user://verify.save"
 	var err := s.save_to_file(path)
@@ -103,7 +120,8 @@ func _test_save_load() -> void:
 		return
 	check("état restauré à l'identique", r.checksum() == before,
 		"%d != %d" % [r.checksum(), before])
-	check("tick restauré", r.tick_count == 1234)
+	check("tick restauré", r.tick_count == expected_tick,
+		"%d != %d" % [r.tick_count, expected_tick])
 	check("carte restaurée", r.map.tiles == s.map.tiles)
 
 	# L'état du RNG doit suivre : la suite d'aléas doit repartir pareil.
@@ -198,17 +216,17 @@ func _test_besoins_paresseux() -> void:
 		a.value(Needs.Kind.REST, 500) == b.value(Needs.Kind.REST, 500))
 
 
+## Manger tire au stock (D33). Un repas rassasie à 100 %, du brut à 45 %.
 func _test_pawn_affame_mange() -> void:
 	var s := _make(9)
 	var p: Pawn = s.pawns[0]
 	p.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
-	# Une baie sous ses pieds : on teste la décision, pas le pathfinding.
-	s.map.set_res(p.x, p.y, Tiles.Res.BERRY)
-	s.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS + 2)
+	s.stock[Sim.R_MEAL] = 1
+	s.stock[Sim.R_FOOD] = 50  # au-dessus du seuil, pas de cueillette
+	_isolate_pawn(s, p)
+	s.advance(ActEat.TICKS + Sim.IDLE_RETRY_TICKS + 2)
 	check("un pawn affamé mange", p.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9,
 		"faim=%.2f" % p.needs.value(Needs.Kind.FOOD, s.tick_count))
-	check("la baie mangée disparaît de la carte",
-		s.map.res_at(p.x, p.y) != Tiles.Res.BERRY)
 
 
 func _test_pawn_epuise_dort() -> void:
@@ -222,24 +240,27 @@ func _test_pawn_epuise_dort() -> void:
 	check("dormir remonte le repos", p.needs.value(Needs.Kind.REST, s.tick_count) > before)
 
 
-## Deux pawns, une seule baie : le perdant doit renoncer proprement, pas
-## manger du vide. C'est ce cas qui justifiera la réservation au lot 1c.
+## Deux pawns affamés, un seul repas dans le stock : un seul doit en
+## profiter. Le perdant mangera du brut et sera partiellement rassasié.
 func _test_baie_disputee() -> void:
 	var s := _make(17)
 	var a: Pawn = s.pawns[0]
 	var b: Pawn = s.pawns[1]
-	b.x = a.x
-	b.y = a.y
-	s.map.set_res(a.x, a.y, Tiles.Res.BERRY)
 	a.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
 	b.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
-	s.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS * 2 + 2)
+	s.stock[Sim.R_MEAL] = 1
+	s.stock[Sim.R_FOOD] = 50
+	for q in s.pawns:
+		q.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+		if q != a and q != b:
+			q.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	s.advance(ActEat.TICKS + Sim.IDLE_RETRY_TICKS * 2 + 2)
 	var fed := 0
 	if a.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9:
 		fed += 1
 	if b.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9:
 		fed += 1
-	check("une baie ne nourrit qu'un seul pawn", fed == 1, "%d rassasiés" % fed)
+	check("un seul repas ne nourrit pleinement qu'un seul pawn", fed == 1, "%d rassasiés" % fed)
 
 
 ## Régression du lot 1b : une action impossible ne doit jamais figer un
@@ -281,29 +302,33 @@ func _test_stock_et_cueillette() -> void:
 	var s := _make(31)
 	check("stock initial vide", int(s.stock[Sim.R_FOOD]) == 0)
 
-	# Force une baie sous les pieds du pawn et une faim modérée.
+	# Une baie sous les pieds du pawn 0, ET le job qui va avec : depuis
+	# le lot 1c.ii, une ressource sans job n'existe pas pour l'IA.
 	var p: Pawn = s.pawns[0]
+	var t := s.map.index(p.x, p.y)
 	s.map.set_res(p.x, p.y, Tiles.Res.BERRY)
-	# Vide le stock ET met une petite faim collective : sans FORAGE, EAT
-	# ne peut pas s'engager (stock à 0) et STROLL sera choisi.
-	# Ici on veut vérifier FORAGE ; on force en donnant au pawn un besoin
-	# tout bas pour rien (il n'ira pas EAT puisque le stock est vide).
-	s.advance(Action.FORAGE_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 4)
+	s.board.post(Job.Kind.FORAGE, t)
+
+	s.advance(ResourceDefs.FORAGE_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 4)
 	check("la cueillette a rempli le stock", int(s.stock[Sim.R_FOOD]) >= 1,
 		"food=%d" % int(s.stock[Sim.R_FOOD]))
 	check("la baie a été retirée de la carte",
 		s.map.res_at(p.x, p.y) != Tiles.Res.BERRY)
 
 
+## Manger consomme un repas (D33). Le brut ne rassasie qu'à 45 %.
 func _test_manger_consomme_le_stock() -> void:
 	var s := _make(37)
-	s.stock[Sim.R_FOOD] = 3
+	s.stock[Sim.R_MEAL] = 3
+	s.stock[Sim.R_FOOD] = 50  # au-dessus du seuil
 	var p: Pawn = s.pawns[0]
 	p.needs.set_value(Needs.Kind.FOOD, 0.05, s.tick_count)
-	s.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS + 4)
-	check("manger a rassasié", p.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9)
-	check("manger a consommé une ration", int(s.stock[Sim.R_FOOD]) == 2,
-		"food=%d" % int(s.stock[Sim.R_FOOD]))
+	_isolate_pawn(s, p)
+	s.advance(ActEat.TICKS + Sim.IDLE_RETRY_TICKS + 4)
+	check("manger a rassasié", p.needs.value(Needs.Kind.FOOD, s.tick_count) > 0.9,
+		"faim=%.2f" % p.needs.value(Needs.Kind.FOOD, s.tick_count))
+	check("manger a consommé un repas", int(s.stock[Sim.R_MEAL]) == 2,
+		"meals=%d" % int(s.stock[Sim.R_MEAL]))
 
 
 ## Sans stock ET sans baies, un pawn affamé ne peut pas manger. Il ne
@@ -311,6 +336,7 @@ func _test_manger_consomme_le_stock() -> void:
 func _test_ne_mange_pas_si_stock_vide() -> void:
 	var s := _make(41)
 	s.stock[Sim.R_FOOD] = 0
+	s.stock[Sim.R_MEAL] = 0
 	# Retire toutes les baies.
 	for i in s.map.resources.size():
 		if s.map.resources[i] == Tiles.Res.BERRY:
@@ -401,6 +427,7 @@ func _test_designation_poste_job() -> void:
 
 func _test_chop_donne_du_bois() -> void:
 	var s := _make(51)
+	s.stock[Sim.R_FOOD] = 50  # au-dessus du seuil, empêche FORAGE
 	# Trouve un arbre avec un voisin marchable.
 	var tx := -1
 	var ty := -1
@@ -436,9 +463,10 @@ func _test_chop_donne_du_bois() -> void:
 	# Le pawn n'a ni faim ni sommeil : CHOP sera la meilleure action.
 	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
 	p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	_isolate_pawn(s, p)
 	s.designate(tx, ty)
 
-	s.advance(Action.CHOP_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 10)
+	s.advance(ResourceDefs.CHOP_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 10)
 	check("le bois est arrivé au stock", int(s.stock[Sim.R_WOOD]) >= 1,
 		"wood=%d" % int(s.stock[Sim.R_WOOD]))
 	check("l'arbre a disparu", s.map.res_at(tx, ty) != Tiles.Res.TREE)
@@ -459,9 +487,11 @@ func _test_chantier_consomme_du_bois() -> void:
 	# Stock plein : ni faim ni cueillette ne viendront perturber le test.
 	s.stock[Sim.R_WOOD] = 10
 	s.stock[Sim.R_FOOD] = 50
-	for p in s.pawns:
-		p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
-		p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	s.stock[Sim.R_MEAL] = 50  # empêche la cuisine (au-dessus de MEAL_TARGET)
+	var p0: Pawn = s.pawns[0]
+	p0.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p0.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	_isolate_pawn(s, p0)
 
 	var t := _free_tile_near(s, s.pawns[0])
 	check("une tuile libre existe", t.x >= 0)
@@ -469,18 +499,19 @@ func _test_chantier_consomme_du_bois() -> void:
 		return
 
 	check("chantier posé", s.place_blueprint(Building.Kind.BED, t.x, t.y))
-	s.advance(Building.BUILD_TICKS[Building.Kind.BED] + Sim.IDLE_RETRY_TICKS * 4 + 60)
+	s.advance(BuildingDefs.build_ticks(Building.Kind.BED) + Sim.IDLE_RETRY_TICKS * 4 + 60)
 
 	var b := s.buildings.at(s.map.index(t.x, t.y))
 	check("le lit est construit", b != null and b.built)
 	check("le bois a été consommé",
-		int(s.stock[Sim.R_WOOD]) == 10 - Building.COST_WOOD[Building.Kind.BED],
+		int(s.stock[Sim.R_WOOD]) == 10 - BuildingDefs.cost(Building.Kind.BED),
 		"wood=%d" % int(s.stock[Sim.R_WOOD]))
 
 
 func _test_pawn_dort_dans_un_lit() -> void:
 	var s := _make(59)
 	s.stock[Sim.R_FOOD] = 50
+	s.stock[Sim.R_MEAL] = 50
 	var p: Pawn = s.pawns[0]
 	var t := _free_tile_near(s, p)
 	if t.x < 0:
@@ -510,6 +541,7 @@ func _test_chantier_sans_bois_ne_bloque_pas() -> void:
 	var s := _make(61)
 	s.stock[Sim.R_WOOD] = 0
 	s.stock[Sim.R_FOOD] = 50
+	s.stock[Sim.R_MEAL] = 50
 	var p: Pawn = s.pawns[0]
 	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
 	p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
@@ -524,8 +556,9 @@ func _test_chantier_sans_bois_ne_bloque_pas() -> void:
 	check("le chantier reste en attente", b != null and not b.built)
 	var j := s.board.find(Job.Kind.BUILD, s.map.index(t.x, t.y))
 	check("le job de construction est resté libre", j != null and j.is_free())
-	
-	## Pose un feu de camp déjà construit près d'un pawn. Renvoie -1 si la
+
+
+## Pose un feu de camp déjà construit près d'un pawn. Renvoie -1 si la
 ## carte ne s'y prête pas.
 func _place_fire_near(s: Sim, p: Pawn) -> int:
 	var t := _free_tile_near(s, p)
@@ -549,14 +582,14 @@ func _test_cuisine_produit_des_repas() -> void:
 	# la cuisine est la meilleure action disponible.
 	s.stock[Sim.R_FOOD] = 10
 	s.stock[Sim.R_MEAL] = 0
-	for q in s.pawns:
-		q.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
-		q.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 1.0, s.tick_count)
+	_isolate_pawn(s, p)
 	s.sync_cook_jobs()
 
-	s.advance(Action.COOK_TICKS + Sim.IDLE_RETRY_TICKS * 4 + 60)
+	s.advance(ResourceDefs.COOK_TICKS + Sim.IDLE_RETRY_TICKS * 4 + 60)
 	check("des repas ont été cuisinés",
-		int(s.stock[Sim.R_MEAL]) >= Action.COOK_MEALS,
+		int(s.stock[Sim.R_MEAL]) >= ResourceDefs.COOK_MEALS,
 		"meals=%d" % int(s.stock[Sim.R_MEAL]))
 	check("le brut a été consommé", int(s.stock[Sim.R_FOOD]) < 10,
 		"raw=%d" % int(s.stock[Sim.R_FOOD]))
@@ -565,21 +598,23 @@ func _test_cuisine_produit_des_repas() -> void:
 ## La raison d'être du feu de camp, en un test.
 func _test_repas_nourrit_mieux_que_le_brut() -> void:
 	var a := _make(71)
-	a.stock[Sim.R_FOOD] = 1
+	a.stock[Sim.R_FOOD] = 50
 	a.stock[Sim.R_MEAL] = 0
 	var pa: Pawn = a.pawns[0]
 	pa.needs.set_value(Needs.Kind.FOOD, 0.0, a.tick_count)
-	a.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS * 2 + 10)
+	_isolate_pawn(a, pa)
+	a.advance(ActEat.TICKS + Sim.IDLE_RETRY_TICKS * 2 + 10)
 	var after_raw := pa.needs.value(Needs.Kind.FOOD, a.tick_count)
 	check("du brut ne rassasie que partiellement",
 		after_raw > 0.3 and after_raw < 0.7, "faim=%.2f" % after_raw)
 
 	var b := _make(71)
-	b.stock[Sim.R_FOOD] = 0
+	b.stock[Sim.R_FOOD] = 50
 	b.stock[Sim.R_MEAL] = 1
 	var pb: Pawn = b.pawns[0]
 	pb.needs.set_value(Needs.Kind.FOOD, 0.0, b.tick_count)
-	b.advance(Action.EAT_TICKS + Sim.IDLE_RETRY_TICKS * 2 + 10)
+	_isolate_pawn(b, pb)
+	b.advance(ActEat.TICKS + Sim.IDLE_RETRY_TICKS * 2 + 10)
 	var after_meal := pb.needs.value(Needs.Kind.FOOD, b.tick_count)
 	check("un repas rassasie complètement", after_meal > 0.9,
 		"faim=%.2f" % after_meal)
@@ -601,3 +636,94 @@ func _test_cuisine_sans_matiere_ne_bloque_pas() -> void:
 	s.sync_cook_jobs()
 	check("le job disparaît quand il n'y a plus rien",
 		s.board.find(Job.Kind.COOK, tile) == null)
+
+func _test_cycle_lumiere() -> void:
+	var midi := int(0.5 * Clock.TICKS_PER_DAY)
+	var minuit := 0
+	check("il fait jour à midi", Clock.darkness(midi) == 0.0)
+	check("il fait nuit à minuit", Clock.darkness(minuit) == 1.0)
+
+	# La transition doit être monotone : pas de scintillement à l'aube.
+	var prev := 1.0
+	var ok := true
+	for k in 40:
+		var f := Clock.DAWN_START + (Clock.DAWN_END - Clock.DAWN_START) * (float(k) / 39.0)
+		var d := Clock.darkness(int(f * Clock.TICKS_PER_DAY))
+		if d > prev + 0.0001:
+			ok = false
+		prev = d
+	check("l'aube éclaircit sans à-coup", ok)
+
+
+## Le comportement qui compte : la même fatigue décide différemment
+## selon l'heure.
+func _test_nuit_favorise_le_sommeil() -> void:
+	var jour := int(0.5 * Clock.TICKS_PER_DAY)
+	var nuit := int(0.95 * Clock.TICKS_PER_DAY)
+
+	var s := _make(79)
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.REST, 0.55, s.tick_count)
+
+	# On lit le score directement : plus stable qu'observer 5 pawns.
+	var d_jour := Clock.darkness(jour)
+	var d_nuit := Clock.darkness(nuit)
+	var score_jour := ActSleep.sleep_score(0.55, d_jour)
+	var score_nuit := ActSleep.sleep_score(0.55, d_nuit)
+	check("la nuit rend le sommeil plus urgent", score_nuit > score_jour,
+		"jour=%.2f nuit=%.2f" % [score_jour, score_nuit])
+	check("de jour, une demi-fatigue ne couche personne",
+		score_jour < 0.30, "score=%.2f" % score_jour)
+	check("de nuit, une demi-fatigue l'emporte sur le travail",
+		score_nuit > 0.35, "score=%.2f" % score_nuit)
+
+	# L'anti-clignotement : reposé = jamais de sommeil, même en pleine nuit.
+	check("un pawn reposé ne se recouche pas la nuit",
+		ActSleep.sleep_score(1.0, 1.0) == 0.0)
+
+
+func _test_partie_commence_de_jour() -> void:
+	var s := _make(83)
+	check("la partie s'ouvre en plein jour", Clock.darkness(s.tick_count) == 0.0,
+		"obscurité=%.2f à %s" % [Clock.darkness(s.tick_count), s.clock_string()])
+
+## Une nuit se dort d'une traite : un pawn couché au crépuscule ne se
+## relève pas au milieu, même quand il a fini de récupérer.
+func _test_nuit_dort_jusqu_au_matin() -> void:
+	var s := _make(89)
+	s.tick_count = int(0.85 * Clock.TICKS_PER_DAY)
+	s.stock[Sim.R_MEAL] = 99
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 0.6, s.tick_count)
+
+	s.advance(Sim.IDLE_RETRY_TICKS * 2 + 2)
+	check("le pawn se couche au crépuscule", p.intent == Action.Kind.SLEEP,
+		"intent=%d" % p.intent)
+
+	# 400 ticks : largement plus qu'il n'en faut pour récupérer 40 %.
+	s.advance(400)
+	check("il dort encore en pleine nuit", p.intent == Action.Kind.SLEEP,
+		"intent=%d à %s" % [p.intent, s.clock_string()])
+
+	s.advance(1200)
+	check("il est debout après l'aube", p.intent != Action.Kind.SLEEP,
+		"intent=%d à %s" % [p.intent, s.clock_string()])
+
+
+## De jour, une fatigue moyenne ne couche personne : on finit sa journée.
+## Mais l'épuisement reste l'épuisement, midi ou pas.
+func _test_pas_de_sieste_de_jour() -> void:
+	var s := _make(97)
+	s.tick_count = int(0.5 * Clock.TICKS_PER_DAY)
+	s.stock[Sim.R_MEAL] = 99
+	var p: Pawn = s.pawns[0]
+	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
+	p.needs.set_value(Needs.Kind.REST, 0.5, s.tick_count)
+
+	s.advance(Sim.IDLE_RETRY_TICKS * 4 + 4)
+	check("pas de sieste à mi-fatigue en plein jour",
+		p.intent != Action.Kind.SLEEP, "intent=%d" % p.intent)
+	check("mais l'épuisement couche même à midi",
+		ActSleep.sleep_score(0.05, 0.0) > 0.35,
+		"score=%.2f" % ActSleep.sleep_score(0.05, 0.0))

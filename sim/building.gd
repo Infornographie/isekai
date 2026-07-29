@@ -15,11 +15,6 @@ enum Kind {
 	CAMPFIRE = 1,
 }
 
-## Indexés par Kind. Un tableau plutôt qu'un dictionnaire : les valeurs
-## de l'enum sont figées, elles partent dans les sauvegardes.
-const COST_WOOD := [3, 5]
-const BUILD_TICKS := [90, 120]
-
 var id: int = 0
 var kind: int = Kind.BED
 var tile: int = -1
@@ -34,11 +29,11 @@ func is_free() -> bool:
 
 
 func cost() -> int:
-	return COST_WOOD[kind]
+	return BuildingDefs.cost(kind)
 
 
 func work_ticks() -> int:
-	return BUILD_TICKS[kind]
+	return BuildingDefs.build_ticks(kind)
 
 
 func to_dict() -> Dictionary:

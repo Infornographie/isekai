@@ -10,8 +10,6 @@ const TILE_PX := 8
 const COLOR_WATER := Color("2f5d8c")
 const COLOR_GRASS := Color("55803f")
 const COLOR_ROCK := Color("6f6a66")
-const COLOR_TREE := Color("2b5223")
-const COLOR_BERRY := Color("a8425c")
 const COLOR_PAWN := Color("e8d8a0")
 const COLOR_PAWN_EDGE := Color("221f1c")
 const COLOR_PAWN_EATING := Color("d68f4a")
@@ -20,11 +18,14 @@ const COLOR_PAWN_FORAGING := Color("6ba43a")
 const COLOR_PAWN_CHOPPING := Color("a08050")
 const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
 const COLOR_PAWN_BUILDING := Color("c9b458")
-const COLOR_BED := Color("8a6a4f")
-const COLOR_CAMPFIRE := Color("b5552f")
 const COLOR_PAWN_COOKING := Color("e0662b")
 const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
 const PAWN_PX := 5
+
+## Voile de nuit. Teinte froide plutôt que noir pur, et opacité plafonnée :
+## une nuit illisible n'est pas une nuit, c'est une pause.
+const COLOR_NIGHT := Color(0.05, 0.07, 0.18)
+const NIGHT_MAX_ALPHA := 0.55
 
 ## Décalage sub-tuile pour que deux pawns sur la même case restent
 ## distinguables. L'angle d'or écarte au maximum les identifiants
@@ -72,8 +73,7 @@ func _draw() -> void:
 	for b in sim.buildings.all:
 		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
 		var by := float(sim.map.y_of(b.tile)) * TILE_PX
-		var r := Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2)
-		draw_rect(r, _building_color(b))
+		draw_rect(Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2), _building_color(b))
 
 	var size := Vector2(PAWN_PX, PAWN_PX)
 	var centering := Vector2.ONE * ((TILE_PX - PAWN_PX) * 0.5)
@@ -81,6 +81,13 @@ func _draw() -> void:
 		var pos := _pawn_position(p) * TILE_PX + centering + _jitter(p.id)
 		draw_rect(Rect2(pos - Vector2.ONE, size + Vector2(2, 2)), COLOR_PAWN_EDGE)
 		draw_rect(Rect2(pos, size), _pawn_color(p))
+
+	# La nuit passe par-dessus tout le monde, pawns compris.
+	var d := Clock.darkness(sim.tick_count)
+	if d > 0.0:
+		var veil := COLOR_NIGHT
+		veil.a = d * NIGHT_MAX_ALPHA
+		draw_rect(Rect2(Vector2.ZERO, world_size()), veil)
 
 
 ## Le terrain est statique : on ne reconstruit la texture que si la carte
@@ -104,11 +111,9 @@ func _ensure_terrain() -> void:
 
 
 func _color_for(tile_type: int, res: int) -> Color:
-	match res:
-		Tiles.Res.TREE:
-			return COLOR_TREE
-		Tiles.Res.BERRY:
-			return COLOR_BERRY
+	var rc := ResourceDefs.map_color(res)
+	if rc != Color.TRANSPARENT:
+		return rc
 	match tile_type:
 		Tiles.Type.WATER:
 			return COLOR_WATER
@@ -160,4 +165,4 @@ func _pawn_color(p: Pawn) -> Color:
 func _building_color(b: Building) -> Color:
 	if not b.built:
 		return COLOR_BLUEPRINT
-	return COLOR_CAMPFIRE if b.kind == Building.Kind.CAMPFIRE else COLOR_BED
+	return BuildingDefs.color(b.kind)
