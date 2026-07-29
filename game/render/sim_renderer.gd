@@ -5,33 +5,42 @@ extends Node2D
 ## ne stocke aucun état de jeu, et pourrait être supprimée sans que la
 ## simulation cesse de tourner (C1).
 
-const TILE_PX := 8
+const TILE_PX := 16
+
+# --- Sprites -----------------------------------------------------------
+
+const SPR_GRASS := preload("res://game/assets/sprites/grass.tres")
+const SPR_PAWN := preload("res://game/assets/sprites/pawn_idle.tres")
+
+# --- Placeholders (tant qu'un sprite manque) ---------------------------
 
 const COLOR_WATER := Color("2f5d8c")
-const COLOR_GRASS := Color("55803f")
 const COLOR_ROCK := Color("6f6a66")
-const COLOR_PAWN := Color("e8d8a0")
-const COLOR_PAWN_EDGE := Color("221f1c")
-const COLOR_PAWN_EATING := Color("d68f4a")
-const COLOR_PAWN_SLEEPING := Color("59668f")
-const COLOR_PAWN_FORAGING := Color("6ba43a")
-const COLOR_PAWN_CHOPPING := Color("a08050")
-const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
-const COLOR_PAWN_BUILDING := Color("c9b458")
-const COLOR_PAWN_COOKING := Color("e0662b")
 const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
-const PAWN_PX := 5
+const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
 
-## Voile de nuit. Teinte froide plutôt que noir pur, et opacité plafonnée :
-## une nuit illisible n'est pas une nuit, c'est une pause.
+## Marqueur d'état au-dessus du pawn. Placeholder avant les icônes :
+## on garde la même palette qu'avant, mais déplacée hors de la silhouette.
+const STATE_DOT_PX := 3
+const STATE_DOT_OFFSET := Vector2(0, -3)
+const COLOR_STATE_EATING := Color("d68f4a")
+const COLOR_STATE_SLEEPING := Color("59668f")
+const COLOR_STATE_FORAGING := Color("6ba43a")
+const COLOR_STATE_CHOPPING := Color("a08050")
+const COLOR_STATE_BUILDING := Color("c9b458")
+const COLOR_STATE_COOKING := Color("e0662b")
+
+# --- Nuit --------------------------------------------------------------
+
 const COLOR_NIGHT := Color(0.05, 0.07, 0.18)
 const NIGHT_MAX_ALPHA := 0.55
 
-## Décalage sub-tuile pour que deux pawns sur la même case restent
-## distinguables. L'angle d'or écarte au maximum les identifiants
-## consécutifs : les pawns 1, 2 et 3 se posent aux trois coins opposés.
-const JITTER_PX := 1.5
+# --- Jitter (deux pawns sur la même tuile) -----------------------------
+
+const JITTER_PX := 2.0
 const GOLDEN_ANGLE := 2.399963
+
+# --- État --------------------------------------------------------------
 
 var sim: Sim = null
 
@@ -39,13 +48,16 @@ var _terrain_tex: ImageTexture = null
 var _terrain_map: SimMap = null
 var _terrain_version: int = -1
 
-## Tuiles désignées par le joueur, lues depuis la sim. Le rendu les
-## surligne — la sim ne s'en sert pas visuellement.
+## Image source de l'herbe, extraite une fois pour toutes.
+var _grass_img: Image = null
+
+## Tuiles désignées par le joueur, lues depuis la sim.
 var designations: PackedByteArray
 
+
 func _ready() -> void:
-	# Pixels nets : on affiche une image de 1 px par tuile, agrandie.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_grass_img = SPR_GRASS.atlas.get_image()
 
 
 func world_size() -> Vector2:
@@ -57,37 +69,16 @@ func world_size() -> Vector2:
 func _draw() -> void:
 	if sim == null or sim.map == null:
 		return
+
 	_ensure_terrain()
 	if _terrain_tex != null:
-		draw_texture_rect(_terrain_tex, Rect2(Vector2.ZERO, world_size()), false)
+		draw_texture(_terrain_tex, Vector2.ZERO)
 
-	# Surlignage des désignations.
-	if designations.size() == sim.map.tiles.size():
-		for i in designations.size():
-			if designations[i] != 0:
-				var dx := float(sim.map.x_of(i)) * TILE_PX
-				var dy := float(sim.map.y_of(i)) * TILE_PX
-				draw_rect(Rect2(dx, dy, TILE_PX, TILE_PX), COLOR_DESIGNATION)
-
-	# Bâtiments : chantier en transparent, fini en plein.
-	for b in sim.buildings.all:
-		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
-		var by := float(sim.map.y_of(b.tile)) * TILE_PX
-		draw_rect(Rect2(bx + 1, by + 1, TILE_PX - 2, TILE_PX - 2), _building_color(b))
-
-	var size := Vector2(PAWN_PX, PAWN_PX)
-	var centering := Vector2.ONE * ((TILE_PX - PAWN_PX) * 0.5)
-	for p in sim.pawns:
-		var pos := _pawn_position(p) * TILE_PX + centering + _jitter(p.id)
-		draw_rect(Rect2(pos - Vector2.ONE, size + Vector2(2, 2)), COLOR_PAWN_EDGE)
-		draw_rect(Rect2(pos, size), _pawn_color(p))
-
-	# La nuit passe par-dessus tout le monde, pawns compris.
-	var d := Clock.darkness(sim.tick_count)
-	if d > 0.0:
-		var veil := COLOR_NIGHT
-		veil.a = d * NIGHT_MAX_ALPHA
-		draw_rect(Rect2(Vector2.ZERO, world_size()), veil)
+	_draw_resources()
+	_draw_designations()
+	_draw_buildings()
+	_draw_pawns()
+	_draw_night()
 
 
 ## Le terrain est statique : on ne reconstruit la texture que si la carte
@@ -99,33 +90,109 @@ func _ensure_terrain() -> void:
 	if _terrain_tex != null and _terrain_map == m and _terrain_version == m.version:
 		return
 
-	var img := Image.create_empty(m.width, m.height, false, Image.FORMAT_RGB8)
+	var w := m.width * TILE_PX
+	var h := m.height * TILE_PX
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+
 	for y in m.height:
 		for x in m.width:
 			var i := y * m.width + x
-			img.set_pixel(x, y, _color_for(m.tiles[i], m.resources[i]))
+			_blit_tile(img, x, y, m.tiles[i])
 
 	_terrain_tex = ImageTexture.create_from_image(img)
 	_terrain_map = m
 	_terrain_version = m.version
 
 
-func _color_for(tile_type: int, res: int) -> Color:
-	var rc := ResourceDefs.map_color(res)
-	if rc != Color.TRANSPARENT:
-		return rc
+func _blit_tile(dst: Image, x: int, y: int, tile_type: int) -> void:
+	var dst_pos := Vector2i(x * TILE_PX, y * TILE_PX)
 	match tile_type:
+		Tiles.Type.GRASS:
+			dst.blit_rect(_grass_img, Rect2i(SPR_GRASS.region), dst_pos)
 		Tiles.Type.WATER:
-			return COLOR_WATER
+			dst.fill_rect(Rect2i(dst_pos, Vector2i(TILE_PX, TILE_PX)), COLOR_WATER)
 		Tiles.Type.ROCK:
-			return COLOR_ROCK
-		_:
-			return COLOR_GRASS
+			dst.fill_rect(Rect2i(dst_pos, Vector2i(TILE_PX, TILE_PX)), COLOR_ROCK)
+
+
+## Arbres et baies. Les sprites peuvent dépasser en hauteur : on ancre en
+## bas de tuile pour que la base soit à la bonne case, et le haut peut
+## empiéter sur les tuiles nord — c'est ce qui donne du relief.
+func _draw_resources() -> void:
+	var m := sim.map
+	for i in m.resources.size():
+		var res := m.resources[i]
+		if res == Tiles.Res.NONE:
+			continue
+		var spr: AtlasTexture = ResourceDefs.map_sprite(res)
+		if spr == null:
+			continue
+		var pos := Vector2(m.x_of(i), m.y_of(i)) * TILE_PX
+		pos.y -= (spr.region.size.y - TILE_PX)
+		draw_texture(spr, pos)
+
+
+func _draw_designations() -> void:
+	if designations.size() != sim.map.tiles.size():
+		return
+	for i in designations.size():
+		if designations[i] != 0:
+			var dx := float(sim.map.x_of(i)) * TILE_PX
+			var dy := float(sim.map.y_of(i)) * TILE_PX
+			draw_rect(Rect2(dx, dy, TILE_PX, TILE_PX), COLOR_DESIGNATION)
+
+
+## Chantier en transparent, fini en couleur pleine. Placeholder tant que
+## les bâtiments n'ont pas leurs propres sprites.
+func _draw_buildings() -> void:
+	for b in sim.buildings.all:
+		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
+		var by := float(sim.map.y_of(b.tile)) * TILE_PX
+		var color := COLOR_BLUEPRINT if not b.built else BuildingDefs.color(b.kind)
+		draw_rect(Rect2(bx + 2, by + 2, TILE_PX - 4, TILE_PX - 4), color)
+
+
+func _draw_pawns() -> void:
+	var centering := Vector2.ONE * ((TILE_PX - SPR_PAWN.region.size.x) * 0.5)
+	for p in sim.pawns:
+		var pos := _pawn_position(p) * TILE_PX + centering + _jitter(p.id)
+		draw_texture(SPR_PAWN, pos)
+		_draw_state_dot(p, pos)
+
+
+## Marqueur d'état au-dessus du pawn. Placeholder : les icônes remplaceront
+## ces dots quand la DA arrivera.
+func _draw_state_dot(p: Pawn, pawn_pos: Vector2) -> void:
+	var color := _state_color(p.intent)
+	if color.a == 0.0:
+		return
+	var center := pawn_pos + Vector2(SPR_PAWN.region.size.x * 0.5, 0) + STATE_DOT_OFFSET
+	var half := STATE_DOT_PX * 0.5
+	draw_rect(Rect2(center - Vector2.ONE * half, Vector2.ONE * STATE_DOT_PX), color)
+
+
+func _state_color(intent: int) -> Color:
+	match intent:
+		Action.Kind.EAT:    return COLOR_STATE_EATING
+		Action.Kind.SLEEP:  return COLOR_STATE_SLEEPING
+		Action.Kind.FORAGE: return COLOR_STATE_FORAGING
+		Action.Kind.CHOP:   return COLOR_STATE_CHOPPING
+		Action.Kind.BUILD:  return COLOR_STATE_BUILDING
+		Action.Kind.COOK:   return COLOR_STATE_COOKING
+	return Color(0, 0, 0, 0)
+
+
+func _draw_night() -> void:
+	var d := Clock.darkness(sim.tick_count)
+	if d > 0.0:
+		var veil := COLOR_NIGHT
+		veil.a = d * NIGHT_MAX_ALPHA
+		draw_rect(Rect2(Vector2.ZERO, world_size()), veil)
 
 
 ## Position en tuiles, fractionnaire : on interpole entre la tuile occupée
-## et la suivante. C'est de la lecture pure — la sim, elle, ne connaît que
-## des entiers, et ne saura jamais que ce glissement existe (C1).
+## et la suivante. La sim, elle, ne connaît que des entiers, et ne saura
+## jamais que ce glissement existe (C1).
 func _pawn_position(p: Pawn) -> Vector2:
 	var from := Vector2(p.x, p.y)
 	if not p.is_moving():
@@ -141,28 +208,3 @@ func _pawn_position(p: Pawn) -> Vector2:
 func _jitter(id: int) -> Vector2:
 	var a := float(id) * GOLDEN_ANGLE
 	return Vector2(cos(a), sin(a)) * JITTER_PX
-
-
-## Lecture d'état, pas décoration : un carré orange mange, un carré bleu
-## dort. C'est le seul moyen de vérifier l'IA à l'œil nu tant qu'il n'y a
-## pas d'interface.
-func _pawn_color(p: Pawn) -> Color:
-	match p.intent:
-		Action.Kind.EAT:
-			return COLOR_PAWN_EATING if p.busy_ticks > 0 else COLOR_PAWN
-		Action.Kind.SLEEP:
-			return COLOR_PAWN_SLEEPING
-		Action.Kind.FORAGE:
-			return COLOR_PAWN_FORAGING
-		Action.Kind.CHOP:
-			return COLOR_PAWN_CHOPPING
-		Action.Kind.BUILD:
-			return COLOR_PAWN_BUILDING
-		Action.Kind.COOK:
-			return COLOR_PAWN_COOKING
-	return COLOR_PAWN
-
-func _building_color(b: Building) -> Color:
-	if not b.built:
-		return COLOR_BLUEPRINT
-	return BuildingDefs.color(b.kind)
