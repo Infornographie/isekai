@@ -3,8 +3,7 @@ extends RefCounted
 
 ## Grille de tuiles. Données pures — ne connaît rien du rendu (C1).
 ##
-## Stockage plat en PackedByteArray : compact, sérialisable tel quel,
-## et évite des milliers d'objets. Indice = y * width + x.
+## Stockage plat en PackedByteArray. Indice = y * width + x.
 
 const WATER_LEVEL := -0.22
 const ROCK_LEVEL := 0.38
@@ -14,18 +13,23 @@ var height: int = 0
 var tiles := PackedByteArray()
 var resources := PackedByteArray()
 
-## 1 si la tuile est désignée par le joueur, 0 sinon. Stocker ça ici et
-## pas dans un objet séparé parce que c'est par tuile, sérialisé avec la
-## carte, et utilisé par la file de jobs — même logique que `resources`.
+## Bloqué par une entité (Prop). Marqué par le registre Props à la
+## pose/retrait. Pas sérialisé : reconstruit par Props.rebuild_indexes().
+##
+## Cette couche existe pour que SimMap.is_walkable() n'ait pas besoin de
+## connaître Props — le registre écrit ici, la carte lit, personne ne se
+## voit. Même logique que designations (couche parallèle par tuile).
+var blocked_by_prop := PackedByteArray()
+
+## 1 si la tuile est désignée par le joueur, 0 sinon.
 var designations := PackedByteArray()
 
-## Incrémenté à chaque modification visible. Le rendu s'en sert pour savoir
-## s'il doit reconstruire sa texture, au lieu de la refaire chaque frame.
+## Incrémenté à chaque modification visible. Le rendu s'en sert pour
+## savoir s'il doit reconstruire sa texture.
 var version: int = 0
 
 ## Incrémenté seulement quand la MARCHABILITÉ a pu changer. Cueillir une
-## baie repeint une tuile sans rien changer au passage : sans ce second
-## compteur, chaque repas reconstruirait la grille A* entière.
+## baie ne touche rien à ça ; poser ou retirer un Prop bloquant l'incrémente.
 var nav_version: int = 0
 
 
@@ -40,9 +44,11 @@ func resize(w: int, h: int) -> void:
 	tiles.resize(w * h)
 	resources.resize(w * h)
 	designations.resize(w * h)
+	blocked_by_prop.resize(w * h)
 	tiles.fill(Tiles.Type.GRASS)
 	resources.fill(Tiles.Res.NONE)
 	designations.fill(0)
+	blocked_by_prop.fill(0)
 	version += 1
 	nav_version += 1
 
@@ -53,7 +59,6 @@ func index(x: int, y: int) -> int:
 	return y * width + x
 
 
-## Inverses de index(). La division entière est volontaire.
 func x_of(i: int) -> int:
 	return i % width
 
@@ -61,7 +66,7 @@ func x_of(i: int) -> int:
 func y_of(i: int) -> int:
 	@warning_ignore("integer_division")
 	return i / width
-	
+
 
 func in_bounds(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < width and y < height
@@ -91,28 +96,51 @@ func set_res(x: int, y: int, res: int) -> void:
 	version += 1
 
 
+## Marque/démarque une tuile comme bloquée par un Prop. Appelée par le
+## registre Props, jamais par les actions.
+func set_prop_blocked(x: int, y: int, blocked: bool) -> void:
+	if not in_bounds(x, y):
+		return
+	var i := y * width + x
+	var was := blocked_by_prop[i] != 0
+	if was == blocked:
+		return
+	blocked_by_prop[i] = 1 if blocked else 0
+	nav_version += 1
+
+
+## Marchabilité effective (terrain + ressources tuile + props).
 func is_walkable(x: int, y: int) -> bool:
 	if not in_bounds(x, y):
 		return false
 	var i := y * width + x
-	return Tiles.is_walkable(tiles[i]) and not Tiles.blocks_movement(resources[i])
+	if not Tiles.is_walkable(tiles[i]):
+		return false
+	if Tiles.blocks_movement(resources[i]):
+		return false
+	if blocked_by_prop[i] != 0:
+		return false
+	return true
+
+
+## Marchabilité côté terrain nu — utilisée par Props.place() pour
+## décider si une case peut recevoir un Prop (indépendamment de savoir si
+## un Prop y est déjà, ce que Props teste séparément via son index).
+func is_terrain_walkable(x: int, y: int) -> bool:
+	if not in_bounds(x, y):
+		return false
+	return Tiles.is_walkable(tiles[y * width + x])
 
 
 # --- Génération --------------------------------------------------------
 
-## Génération minimale et volontairement bête (D14).
-## Deux bruits de Perlin : altitude (eau / herbe / roche) et densité de forêt.
-## Entièrement déterministe à partir de la graine.
+## Génération minimale : terrain + baies. Les arbres sont posés par
+## Sim.setup() après cet appel, parce que SimMap n'a pas à connaître Props (C1).
 func generate(world_seed: int) -> void:
 	var elevation := FastNoiseLite.new()
 	elevation.seed = world_seed
 	elevation.noise_type = FastNoiseLite.TYPE_PERLIN
 	elevation.frequency = 0.045
-
-	var forest := FastNoiseLite.new()
-	forest.seed = world_seed + 1337
-	forest.noise_type = FastNoiseLite.TYPE_PERLIN
-	forest.frequency = 0.09
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
@@ -130,18 +158,14 @@ func generate(world_seed: int) -> void:
 			tiles[i] = tile_type
 
 			var res := Tiles.Res.NONE
-			if tile_type == Tiles.Type.GRASS:
-				if forest.get_noise_2d(float(x), float(y)) > 0.15 and rng.randf() < 0.55:
-					res = Tiles.Res.TREE
-				elif rng.randf() < 0.02:
-					res = Tiles.Res.BERRY
+			if tile_type == Tiles.Type.GRASS and rng.randf() < 0.02:
+				res = Tiles.Res.BERRY
 			resources[i] = res
 
 	version += 1
 	nav_version += 1
 
 
-## Compte les tuiles d'un type — utile pour les tests et le debug.
 func count_res(res: int) -> int:
 	var n := 0
 	for i in resources.size():
@@ -173,6 +197,9 @@ static func from_dict(d: Dictionary) -> SimMap:
 	else:
 		m.designations.resize(m.width * m.height)
 		m.designations.fill(0)
+	# blocked_by_prop est reconstruit par Props.rebuild_indexes() côté Sim.
+	m.blocked_by_prop.resize(m.width * m.height)
+	m.blocked_by_prop.fill(0)
 	m.version = 1
 	m.nav_version = 1
 	return m

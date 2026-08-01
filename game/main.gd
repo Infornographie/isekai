@@ -16,6 +16,14 @@ const SAVE_PATH := "user://slot0.save"
 const MAP_W := 96
 const MAP_H := 64
 
+const CAM_PAN_SPEED := 400.0     # px/s à zoom 1
+const CAM_ZOOM_STEP := 1.2
+const CAM_ZOOM_MIN := 0.5
+const CAM_ZOOM_MAX := 4.0
+
+var _cam: Camera2D = null
+var _cam_zoom := 1.0
+
 var sim: Sim
 var renderer: SimRenderer
 var hud: Label
@@ -40,7 +48,7 @@ func _tile_at_mouse() -> Vector2i:
 func _brush_label() -> String:
 	if _brush == 0:
 		return "harvest"
-	return BuildingDefs.label(_brush - 1)
+	return PropDefs.label(PropDefs.buildable_kind(_brush - 1))
 
 func _ready() -> void:
 	renderer = SimRenderer.new()
@@ -68,12 +76,23 @@ func _attach(s: Sim) -> void:
 	renderer.sim = s
 	renderer.queue_redraw()
 	_accumulator = 0.0
-	_center_camera()
+	_setup_camera()
 	renderer.designations = s.map.designations
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_cam_zoom = clampf(_cam_zoom * CAM_ZOOM_STEP, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+			_cam.zoom = Vector2.ONE * _cam_zoom
+			_clamp_camera()
+			return
+		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_cam_zoom = clampf(_cam_zoom / CAM_ZOOM_STEP, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+			_cam.zoom = Vector2.ONE * _cam_zoom
+			_clamp_camera()
+			return
 	if mb != null:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
@@ -107,25 +126,56 @@ func _apply_brush() -> void:
 			sim.undesignate(t.x, t.y)
 	else:
 		if _drag_designate:
-			sim.place_blueprint(_brush - 1, t.x, t.y)
+			sim.place_blueprint(PropDefs.buildable_kind(_brush - 1), t.x, t.y)
 		else:
 			sim.remove_blueprint(t.x, t.y)
 	renderer.queue_redraw()
 
 
-func _center_camera() -> void:
-	var cam := get_node_or_null("Cam") as Camera2D
-	if cam == null:
-		cam = Camera2D.new()
-		cam.name = "Cam"
-		add_child(cam)
-	cam.position = renderer.world_size() * 0.5
-	cam.make_current()
+func _setup_camera() -> void:
+	if _cam == null:
+		_cam = Camera2D.new()
+		_cam.name = "Cam"
+		add_child(_cam)
+	_cam.position = renderer.world_size() * 0.5
+	_cam.zoom = Vector2.ONE * _cam_zoom
+	_cam.make_current()
+	_clamp_camera()
+
+
+## Pan à la frame, indépendant de la vitesse de simulation.
+func _tick_camera(delta: float) -> void:
+	if _cam == null:
+		return
+	var dir := Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT):  dir.x -= 1
+	if Input.is_key_pressed(KEY_RIGHT): dir.x += 1
+	if Input.is_key_pressed(KEY_UP):    dir.y -= 1
+	if Input.is_key_pressed(KEY_DOWN):  dir.y += 1
+	if dir != Vector2.ZERO:
+		_cam.position += dir.normalized() * CAM_PAN_SPEED * delta / _cam_zoom
+		_clamp_camera()
+
+
+func _clamp_camera() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var half := vs * 0.5 / _cam_zoom
+	var w := renderer.world_size()
+	# Si le monde est plus petit que le viewport, on recentre.
+	if w.x <= vs.x / _cam_zoom:
+		_cam.position.x = w.x * 0.5
+	else:
+		_cam.position.x = clampf(_cam.position.x, half.x, w.x - half.x)
+	if w.y <= vs.y / _cam_zoom:
+		_cam.position.y = w.y * 0.5
+	else:
+		_cam.position.y = clampf(_cam.position.y, half.y, w.y - half.y)
 
 
 # --- Boucle ------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_tick_camera(delta)
 	var speed: float = SPEEDS[speed_index]
 	if speed > 0.0:
 		var step := 1.0 / float(Clock.TICKS_PER_SECOND)
@@ -177,8 +227,8 @@ func _update_hud() -> void:
 		],
 		"jobs: %d free / %d taken   %d beds   %d fires" % [
 			_free_jobs(), sim.board.jobs.size() - _free_jobs(),
-			sim.buildings.count_built(Building.Kind.BED),
-			sim.buildings.count_built(Building.Kind.CAMPFIRE),
+			sim.props.count_built(Prop.Kind.BED),
+			sim.props.count_built(Prop.Kind.CAMPFIRE),
 		],
 		"lowest food %d%%   lowest rest %d%%   %d eating   %d foraging   %d asleep" % [
 			int(min_food * 100.0), int(min_rest * 100.0), eating, foraging, asleep
@@ -187,6 +237,7 @@ func _update_hud() -> void:
 		"[Space] pause   [1/2/3] speed   [S] save   [L] load",
 		"[N] new map   [T] save/load self-test",
 		"[LMB] apply   [RMB] cancel   [B] brush: %s" % _brush_label(),
+		"[Arrows] pan   [Wheel] zoom (%.1fx)" % _cam_zoom,
 		_status,
 	])
 
@@ -218,7 +269,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T:
 			_self_test()
 		KEY_B:
-			_brush = (_brush + 1) % (1 + BuildingDefs.count())
+			_brush = (_brush + 1) % (PropDefs.buildable_count() + 1)
 
 func _set_speed(i: int) -> void:
 	speed_index = i

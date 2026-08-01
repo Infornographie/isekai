@@ -1,7 +1,7 @@
 class_name ActBuild
 extends RefCounted
 
-## Construire un bâtiment. Le coût en bois est prélevé à l'arrivée (D31).
+## Construire un Prop (lit, feu). Le coût en bois est prélevé à l'arrivée (D31).
 
 
 static func score(_p: Pawn, _sim: Sim) -> float:
@@ -13,8 +13,8 @@ static func begin(p: Pawn, sim: Sim) -> bool:
 			sim.map, sim.tick_count)
 	if j == null:
 		return false
-	var b := sim.buildings.at(j.target)
-	if b == null or b.built or int(sim.stock.get(Sim.R_WOOD, 0)) < b.cost():
+	var prop := sim.props.at(j.target)
+	if prop == null or prop.built or int(sim.stock.get(Sim.R_WOOD, 0)) < prop.cost():
 		sim.board.release(j.id)
 		return false
 	p.job_id = j.id
@@ -22,18 +22,18 @@ static func begin(p: Pawn, sim: Sim) -> bool:
 
 
 static func arrive(p: Pawn, sim: Sim) -> bool:
-	var b := sim.buildings.at(p.target)
-	if b == null or b.built or int(sim.stock.get(Sim.R_WOOD, 0)) < b.cost():
+	var prop := sim.props.at(p.target)
+	if prop == null or prop.built or int(sim.stock.get(Sim.R_WOOD, 0)) < prop.cost():
 		return false
-	sim.stock[Sim.R_WOOD] = int(sim.stock[Sim.R_WOOD]) - b.cost()
+	sim.stock[Sim.R_WOOD] = int(sim.stock[Sim.R_WOOD]) - prop.cost()
 	sim.board.complete(p.job_id)
 	p.job_id = 0
-	p.busy_ticks = b.work_ticks()
+	p.busy_ticks = prop.work_ticks()
 	return true
 
 
 static func complete(p: Pawn, sim: Sim) -> void:
-	var b := sim.buildings.at(p.target)
-	if b != null:
-		b.built = true
+	var prop := sim.props.at(p.target)
+	if prop != null:
+		prop.built = true
 		sim.sync_cook_jobs()

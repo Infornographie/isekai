@@ -29,7 +29,7 @@ static func sleep_score(v: float, darkness: float) -> float:
 
 
 static func begin(p: Pawn, sim: Sim) -> bool:
-	var bed := sim.buildings.nearest_free(Building.Kind.BED, p.x, p.y, sim.map)
+	var bed := sim.props.nearest_free(Prop.Kind.BED, p.x, p.y, sim.map)
 	if bed != null:
 		bed.reserved_by = p.id
 		p.bed_id = bed.id
@@ -60,7 +60,7 @@ static func _start_sleep(p: Pawn, tick: int, in_bed: bool) -> void:
 	var v := p.needs.value(Needs.Kind.REST, tick)
 	var full := float(Clock.days(SLEEP_DAYS))
 	if in_bed:
-		full /= BuildingDefs.BED_SPEED
+		full /= PropDefs.BED_SPEED
 	p.needs.set_rate(Needs.Kind.REST, 1.0 / full, tick)
 
 	var duration := int((1.0 - v) * full)

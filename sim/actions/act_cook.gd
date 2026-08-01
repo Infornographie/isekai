@@ -21,7 +21,7 @@ static func begin(p: Pawn, sim: Sim) -> bool:
 
 
 static func arrive(p: Pawn, sim: Sim) -> bool:
-	var fire := sim.buildings.at(p.target)
+	var fire := sim.props.at(p.target)
 	if fire == null or not fire.built \
 			or int(sim.stock.get(Sim.R_FOOD, 0)) < ResourceDefs.COOK_RAW:
 		return false

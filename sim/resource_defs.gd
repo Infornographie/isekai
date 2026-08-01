@@ -10,7 +10,6 @@ extends RefCounted
 # en bas de tuile pour que la base soit à la bonne case.
 
 static var MAP_SPRITES := {
-	Tiles.Res.TREE: preload("res://game/assets/sprites/tree_fir.tres"),
 	Tiles.Res.BERRY: preload("res://game/assets/sprites/berry.tres"),
 }
 

@@ -12,8 +12,8 @@
 |---|---|
 | **Dernière mise à jour** | 2026-07-29 |
 | **Phase actuelle** | Production — prototypage |
-| **Jalon en cours** | Jalon 2 (architecture extensible + lisibilité) — lot 2a fait |
-| **Prochaine action** | Lot 2b : placeholder graphique (16-32 px, sprites, état visible) |
+| **Jalon en cours** | Jalon 2 (architecture extensible + lisibilité) — lot 2b.1 en cours |
+| **Prochaine action** | Tester 2b.1 (Props + caméra) ; ensuite 2b.2 (TileMapLayer + autotile) | |
 
 ---
 
@@ -73,6 +73,9 @@
 | D50 | Recettes génériques (lit, mur) + matériaux qui portent la variation, jamais un objet par race | Évite l'explosion de contenu ; le système reste fermé et lisible (C3) |
 | D51 | Paliers d'affection en 4 niveaux (présence / habitat / collaboration / lien), les deux premiers collectifs, les deux derniers individuels | Réutilise le scalaire d'affection existant (3.6) plutôt qu'un nouveau système ; cohérent avec P2 (l'échelle change la nature du problème) appliqué à une race |
 | D52 | Satisfaction de race distincte du palier acquis ; grève = suspension, pas perte ; départ définitif seulement après grève prolongée | Donne une vraie tension de gestion sans punir un incident isolé ; les liens romantiques (palier 3) peuvent retenir des individus malgré tout |
+| D53 | `Prop` remplace `Building` comme entité générique posée sur la carte (naturelle ou construite), avec `footprint` et `walkable` | Un arbre et un lit sont tous deux des objets qui occupent l'espace et que la simulation doit connaître — les traiter différemment forçait des cas particuliers partout |
+| D54 | Les arbres migrent des tuiles (`map.resources`) vers les entités (`Props`) ; les baies restent en tuiles | Les baies sont 1 tuile, respawnables, régime survie automatique ; les arbres ont besoin de footprint et de sprite débordant, régime entité |
+| D55 | `SimMap` porte une couche `blocked_by_prop` que le registre `Props` met à jour ; `SimMap.is_walkable()` la consulte | Préserve C1 : la carte n'apprend pas ce qu'est un Prop, elle expose juste une couche de blocage que quelqu'un d'autre remplit |
 
 ---
 
@@ -126,3 +129,11 @@ Suite de tests corrigée (les tests n'avaient jamais tourné faute d'`advance()`
 37 assertions passent.
 **Décidé :** D43 à D46.
 **Prochaine étape :** lot 2b — placeholder graphique.
+
+### 2026-07-29 — Lot 2b sprites + lot 2b.1 refactor Props
+Passage à 16 px/tuile, pipeline AtlasTexture (.tres), sprites herbe/pawn/
+arbre/baie chargés depuis les définitions. Les arbres deviennent des Props
+avec footprint, plus des ressources tuile — préparé pour lits multi-tuiles
+et ciblage entité (style RimWorld). Caméra pan (flèches) + zoom (molette).
+**Décidé :** D53 à D55.
+**Prochaine étape :** lot 2b.2 — TileMapLayer + autotile terrain.

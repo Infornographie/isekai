@@ -1,7 +1,8 @@
 class_name ActChop
 extends RefCounted
 
-## Couper du bois. Production manuelle : le joueur désigne les arbres.
+## Couper un arbre. Production manuelle : le joueur désigne les arbres.
+## Le job vise la tuile ancre de l'entité (Prop.tile).
 
 
 static func score(_p: Pawn, _sim: Sim) -> float:
@@ -13,16 +14,19 @@ static func begin(p: Pawn, sim: Sim) -> bool:
 			sim.map, sim.tick_count)
 	if j == null:
 		return false
+	var prop := sim.props.at(j.target)
+	if prop == null or prop.kind != Prop.Kind.TREE:
+		sim.board.release(j.id)
+		return false
 	p.job_id = j.id
 	return Action.walk_to(p, j.target, sim)
 
 
 static func arrive(p: Pawn, sim: Sim) -> bool:
-	var tx := sim.map.x_of(p.target)
-	var ty := sim.map.y_of(p.target)
-	if sim.map.res_at(tx, ty) != Tiles.Res.TREE:
+	var prop := sim.props.at(p.target)
+	if prop == null or prop.kind != Prop.Kind.TREE:
 		return false
-	sim.map.set_res(tx, ty, Tiles.Res.NONE)
+	sim.props.remove(prop.tile, sim.map)
 	sim.board.complete(p.job_id)
 	p.job_id = 0
 	p.busy_ticks = ResourceDefs.CHOP_TICKS

@@ -76,7 +76,7 @@ static func release_job(p: Pawn, sim: Sim) -> void:
 ## Rend un lit réservé. Idempotent.
 static func release_bed(p: Pawn, sim: Sim) -> void:
 	if p.bed_id != 0:
-		sim.buildings.release(p.bed_id)
+		sim.props.release(p.bed_id)
 		p.bed_id = 0
 
 

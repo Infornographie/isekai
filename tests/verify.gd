@@ -152,7 +152,7 @@ func _test_map_coherente() -> void:
 	check("les 3 types de tuiles sont présents", seen.size() == 3,
 		"types trouvés : %s" % str(seen.keys()))
 
-	check("des arbres existent", s.map.count_res(Tiles.Res.TREE) > 0)
+	check("des arbres existent", s.props.count(Prop.Kind.TREE) > 0)
 	check("des baies existent", s.map.count_res(Tiles.Res.BERRY) > 0)
 
 func _test_pawns_places() -> void:
@@ -406,10 +406,10 @@ func _test_designation_poste_job() -> void:
 	# Trouve un arbre.
 	var tx := -1
 	var ty := -1
-	for i in s.map.resources.size():
-		if s.map.resources[i] == Tiles.Res.TREE:
-			tx = s.map.x_of(i)
-			ty = s.map.y_of(i)
+	for p in s.props.all:
+		if p.kind == Prop.Kind.TREE:
+			tx = s.map.x_of(p.tile)
+			ty = s.map.y_of(p.tile)
 			break
 	check("un arbre existe pour le test", tx >= 0)
 	if tx < 0:
@@ -431,11 +431,11 @@ func _test_chop_donne_du_bois() -> void:
 	# Trouve un arbre avec un voisin marchable.
 	var tx := -1
 	var ty := -1
-	for i in s.map.resources.size():
-		if s.map.resources[i] != Tiles.Res.TREE:
+	for prop in s.props.all:
+		if prop.kind != Prop.Kind.TREE:
 			continue
-		var ax := s.map.x_of(i)
-		var ay := s.map.y_of(i)
+		var ax := s.map.x_of(prop.tile)
+		var ay := s.map.y_of(prop.tile)
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				if dx == 0 and dy == 0:
@@ -469,7 +469,7 @@ func _test_chop_donne_du_bois() -> void:
 	s.advance(ResourceDefs.CHOP_TICKS + Sim.IDLE_RETRY_TICKS * 3 + 10)
 	check("le bois est arrivé au stock", int(s.stock[Sim.R_WOOD]) >= 1,
 		"wood=%d" % int(s.stock[Sim.R_WOOD]))
-	check("l'arbre a disparu", s.map.res_at(tx, ty) != Tiles.Res.TREE)
+	check("l'arbre a disparu", s.props.at(s.map.index(tx, ty)) == null)
 
 ## Cherche une tuile marchable proche d'un pawn, pour y poser un chantier.
 func _free_tile_near(s: Sim, p: Pawn) -> Vector2i:
@@ -477,7 +477,7 @@ func _free_tile_near(s: Sim, p: Pawn) -> Vector2i:
 		for dx in range(-3, 4):
 			var x := p.x + dx
 			var y := p.y + dy
-			if s.map.is_walkable(x, y) and s.buildings.at(s.map.index(x, y)) == null:
+			if s.map.is_walkable(x, y) and s.props.at(s.map.index(x, y)) == null:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
 
@@ -498,13 +498,13 @@ func _test_chantier_consomme_du_bois() -> void:
 	if t.x < 0:
 		return
 
-	check("chantier posé", s.place_blueprint(Building.Kind.BED, t.x, t.y))
-	s.advance(BuildingDefs.build_ticks(Building.Kind.BED) + Sim.IDLE_RETRY_TICKS * 4 + 60)
+	check("chantier posé", s.place_blueprint(Prop.Kind.BED, t.x, t.y))
+	s.advance(PropDefs.build_ticks(Prop.Kind.BED) + Sim.IDLE_RETRY_TICKS * 4 + 60)
 
-	var b := s.buildings.at(s.map.index(t.x, t.y))
+	var b := s.props.at(s.map.index(t.x, t.y))
 	check("le lit est construit", b != null and b.built)
 	check("le bois a été consommé",
-		int(s.stock[Sim.R_WOOD]) == 10 - BuildingDefs.cost(Building.Kind.BED),
+		int(s.stock[Sim.R_WOOD]) == 10 - PropDefs.cost(Prop.Kind.BED),
 		"wood=%d" % int(s.stock[Sim.R_WOOD]))
 
 
@@ -519,7 +519,7 @@ func _test_pawn_dort_dans_un_lit() -> void:
 		return
 
 	# Lit déjà construit : on teste l'usage, pas la construction.
-	var bed := s.buildings.place(Building.Kind.BED, s.map.index(t.x, t.y), s.map)
+	var bed := s.props.place(Prop.Kind.BED, s.map.index(t.x, t.y), s.map, false)
 	bed.built = true
 
 	p.needs.set_value(Needs.Kind.FOOD, 1.0, s.tick_count)
@@ -531,8 +531,8 @@ func _test_pawn_dort_dans_un_lit() -> void:
 	for q in s.pawns:
 		if q.id == bed.reserved_by:
 			sleeper = q
-	check("le dormeur est bien sur le lit",
-		s.map.index(sleeper.x, sleeper.y) == bed.tile or sleeper.is_moving())
+	var on_bed := s.props.at(s.map.index(sleeper.x, sleeper.y)) == bed
+	check("le dormeur est bien sur le lit", on_bed or sleeper.is_moving())
 
 
 ## Un chantier sans bois ne doit ni figer un pawn, ni le faire marcher
@@ -549,10 +549,10 @@ func _test_chantier_sans_bois_ne_bloque_pas() -> void:
 	var t := _free_tile_near(s, p)
 	if t.x < 0:
 		return
-	s.place_blueprint(Building.Kind.BED, t.x, t.y)
+	s.place_blueprint(Prop.Kind.BED, t.x, t.y)
 	s.advance(200)
 
-	var b := s.buildings.at(s.map.index(t.x, t.y))
+	var b := s.props.at(s.map.index(t.x, t.y))
 	check("le chantier reste en attente", b != null and not b.built)
 	var j := s.board.find(Job.Kind.BUILD, s.map.index(t.x, t.y))
 	check("le job de construction est resté libre", j != null and j.is_free())
@@ -564,7 +564,7 @@ func _place_fire_near(s: Sim, p: Pawn) -> int:
 	var t := _free_tile_near(s, p)
 	if t.x < 0:
 		return -1
-	var f := s.buildings.place(Building.Kind.CAMPFIRE, s.map.index(t.x, t.y), s.map)
+	var f := s.props.place(Prop.Kind.CAMPFIRE, s.map.index(t.x, t.y), s.map)
 	if f == null:
 		return -1
 	f.built = true

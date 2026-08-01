@@ -76,7 +76,7 @@ func _draw() -> void:
 
 	_draw_resources()
 	_draw_designations()
-	_draw_buildings()
+	_draw_props()
 	_draw_pawns()
 	_draw_night()
 
@@ -142,14 +142,37 @@ func _draw_designations() -> void:
 			draw_rect(Rect2(dx, dy, TILE_PX, TILE_PX), COLOR_DESIGNATION)
 
 
-## Chantier en transparent, fini en couleur pleine. Placeholder tant que
-## les bâtiments n'ont pas leurs propres sprites.
-func _draw_buildings() -> void:
-	for b in sim.buildings.all:
-		var bx := float(sim.map.x_of(b.tile)) * TILE_PX
-		var by := float(sim.map.y_of(b.tile)) * TILE_PX
-		var color := COLOR_BLUEPRINT if not b.built else BuildingDefs.color(b.kind)
-		draw_rect(Rect2(bx + 2, by + 2, TILE_PX - 4, TILE_PX - 4), color)
+## Props triés par y : les entités du sud passent devant celles du nord.
+## Suffit tant qu'on ne mélange pas pawns et props dans le même tri —
+## le vrai z-sorting est repoussé (canopée qui déborde ≠ occlusion stricte).
+func _draw_props() -> void:
+	var m := sim.map
+	var sorted := sim.props.all.duplicate()
+	sorted.sort_custom(func(a, b): return m.y_of(a.tile) < m.y_of(b.tile))
+	for prop in sorted:
+		_draw_prop(prop)
+
+
+func _draw_prop(prop: Prop) -> void:
+	var m := sim.map
+	var bx := float(m.x_of(prop.tile)) * TILE_PX
+	var by := float(m.y_of(prop.tile)) * TILE_PX
+	var spr := PropDefs.sprite(prop.kind)
+	if spr != null:
+		var pos := Vector2(bx, by)
+		# Ancrage bas : le sprite peut déborder au nord (canopée).
+		pos.y -= (spr.region.size.y - TILE_PX)
+		if not prop.built:
+			draw_texture(spr, pos, Color(1, 1, 1, 0.4))
+		else:
+			draw_texture(spr, pos)
+		return
+	# Placeholder rectangle pour les Props sans sprite (lit, feu).
+	var fp := prop.footprint()
+	var w := fp.x * TILE_PX - 4
+	var h := fp.y * TILE_PX - 4
+	var color: Color = COLOR_BLUEPRINT if not prop.built else PropDefs.color(prop.kind)
+	draw_rect(Rect2(bx + 2, by + 2, w, h), color)
 
 
 func _draw_pawns() -> void:

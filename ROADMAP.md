@@ -37,11 +37,17 @@ sans intervention. 29 assertions headless.
 - [x] Le renderer lit les définitions au lieu de coder ses couleurs en dur
 - [x] Le HUD et les brushes lisent le registre au lieu d'énumérer les types
 
-### Lot 2b — Placeholder graphique `à faire`
-- [ ] Passer à 16 ou 32 px par tuile
-- [ ] Sprites placeholder reconnaissables (bonhomme, arbre, lit, feu, baie)
-- [ ] Info d'état visible au-dessus du pawn (icône ou barre), plus encodée dans la couleur
-- [ ] Pipeline de sprites posée (chargement depuis les définitions)
+### Lot 2b — Placeholder graphique `en cours`
+- [x] Passer à 16 px par tuile
+- [x] Pipeline AtlasTexture branchée sur les définitions
+- [x] Sprites pawn, arbre, baie, herbe
+- [x] État visible au-dessus du pawn (dot coloré)
+- [x] Refactor Props (footprint, walkable, ciblage entité)
+- [x] Caméra pan/zoom
+- [ ] TileMapLayer + autotile terrain (bordures eau/herbe/roche propres)
+- [ ] Sprites lit (2×1) et feu de camp
+- [ ] Animation pawn (frames marche/idle depuis la sheet)
+- [ ] Icônes d'état à la place des dots
 
 **Critère de succès :** ajouter un nouveau type de bâtiment en touchant UN fichier de définition + son sprite.
 
