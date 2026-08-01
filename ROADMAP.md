@@ -44,9 +44,10 @@ sans intervention. 29 assertions headless.
 - [x] État visible au-dessus du pawn (dot coloré)
 - [x] Refactor Props (footprint, walkable, ciblage entité)
 - [x] Caméra pan/zoom
-- [ ] TileMapLayer + autotile terrain (bordures eau/herbe/roche propres)
+- [x] TileMapLayer + autotile terrain (grass, water) + variantes
+- [ ] Tileset roche (rock reste en aplat)
 - [ ] Sprites lit (2×1) et feu de camp
-- [ ] Animation pawn (frames marche/idle depuis la sheet)
+- [ ] Animation pawn (frames depuis la sheet)
 - [ ] Icônes d'état à la place des dots
 
 **Critère de succès :** ajouter un nouveau type de bâtiment en touchant UN fichier de définition + son sprite.

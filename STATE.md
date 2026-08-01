@@ -11,7 +11,7 @@
 | | |
 |---|---|
 | **Dernière mise à jour** | 2026-07-29 |
-| **Phase actuelle** | Production — prototypage |
+| **Prochaine action** | Lot 2b.3 : sprites lit/feu, anim pawn, icônes d'état |
 | **Jalon en cours** | Jalon 2 (architecture extensible + lisibilité) — lot 2b.1 en cours |
 | **Prochaine action** | Tester 2b.1 (Props + caméra) ; ensuite 2b.2 (TileMapLayer + autotile) | |
 
@@ -76,6 +76,7 @@
 | D53 | `Prop` remplace `Building` comme entité générique posée sur la carte (naturelle ou construite), avec `footprint` et `walkable` | Un arbre et un lit sont tous deux des objets qui occupent l'espace et que la simulation doit connaître — les traiter différemment forçait des cas particuliers partout |
 | D54 | Les arbres migrent des tuiles (`map.resources`) vers les entités (`Props`) ; les baies restent en tuiles | Les baies sont 1 tuile, respawnables, régime survie automatique ; les arbres ont besoin de footprint et de sprite débordant, régime entité |
 | D55 | `SimMap` porte une couche `blocked_by_prop` que le registre `Props` met à jour ; `SimMap.is_walkable()` la consulte | Préserve C1 : la carte n'apprend pas ce qu'est un Prop, elle expose juste une couche de blocage que quelqu'un d'autre remplit |
+| D57 | `SimMap` sépare `version` (tout changement) de `tiles_version` (terrain seul) | Le TileMap est statique ; il doit ignorer les respawns de baies et les Props qui n'affectent pas ses cases. Deux compteurs indépendants pour deux régimes de rebuild |
 
 ---
 

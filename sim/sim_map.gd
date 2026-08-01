@@ -32,6 +32,10 @@ var version: int = 0
 ## baie ne touche rien à ça ; poser ou retirer un Prop bloquant l'incrémente.
 var nav_version: int = 0
 
+## Incrémenté seulement quand les TUILES de terrain (grass/water/rock)
+## changent. Sépare le rendu du terrain (statique) des baies et props qui
+## se placent au-dessus. Poser une baie ne rebuild pas le TileMap.
+var tiles_version: int = 0
 
 func _init(w: int = 0, h: int = 0) -> void:
 	if w > 0 and h > 0:
@@ -50,6 +54,7 @@ func resize(w: int, h: int) -> void:
 	designations.fill(0)
 	blocked_by_prop.fill(0)
 	version += 1
+	tiles_version += 1
 	nav_version += 1
 
 
@@ -86,6 +91,7 @@ func set_tile(x: int, y: int, tile_type: int) -> void:
 		nav_version += 1
 	tiles[i] = tile_type
 	version += 1
+	tiles_version += 1
 
 
 func set_res(x: int, y: int, res: int) -> void:

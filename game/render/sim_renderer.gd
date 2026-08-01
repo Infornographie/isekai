@@ -7,20 +7,23 @@ extends Node2D
 
 const TILE_PX := 16
 
-# --- Sprites -----------------------------------------------------------
+# --- Ressources --------------------------------------------------------
 
-const SPR_GRASS := preload("res://game/assets/sprites/grass.tres")
+const TILESET_TERRAIN := preload("res://game/assets/tilesets/terrain.tres")
 const SPR_PAWN := preload("res://game/assets/sprites/pawn_idle.tres")
 
-# --- Placeholders (tant qu'un sprite manque) ---------------------------
+## Indices dans le TileSet Godot. Le user a créé Grass puis Water : si
+## l'ordre change dans l'éditeur, ces constantes suivent.
+const TERRAIN_SET := 0
+const TERRAIN_GRASS := 0
+const TERRAIN_WATER := 1
 
-const COLOR_WATER := Color("2f5d8c")
+# --- Placeholders ------------------------------------------------------
+
 const COLOR_ROCK := Color("6f6a66")
 const COLOR_BLUEPRINT := Color(0.85, 0.85, 0.95, 0.35)
 const COLOR_DESIGNATION := Color(1.0, 1.0, 1.0, 0.25)
 
-## Marqueur d'état au-dessus du pawn. Placeholder avant les icônes :
-## on garde la même palette qu'avant, mais déplacée hors de la silhouette.
 const STATE_DOT_PX := 3
 const STATE_DOT_OFFSET := Vector2(0, -3)
 const COLOR_STATE_EATING := Color("d68f4a")
@@ -30,12 +33,8 @@ const COLOR_STATE_CHOPPING := Color("a08050")
 const COLOR_STATE_BUILDING := Color("c9b458")
 const COLOR_STATE_COOKING := Color("e0662b")
 
-# --- Nuit --------------------------------------------------------------
-
 const COLOR_NIGHT := Color(0.05, 0.07, 0.18)
 const NIGHT_MAX_ALPHA := 0.55
-
-# --- Jitter (deux pawns sur la même tuile) -----------------------------
 
 const JITTER_PX := 2.0
 const GOLDEN_ANGLE := 2.399963
@@ -44,20 +43,31 @@ const GOLDEN_ANGLE := 2.399963
 
 var sim: Sim = null
 
-var _terrain_tex: ImageTexture = null
-var _terrain_map: SimMap = null
-var _terrain_version: int = -1
+## Le TileMapLayer gère grass et water avec autotile 47-blob. Rock reste
+## en aplat dessiné par _draw_rocks() — dette 2b.3.
+var _tilemap_ground: TileMapLayer = null
+var _tilemap_water: TileMapLayer = null
+var _tilemap_source: SimMap = null
+var _tilemap_tiles_version: int = -1
 
-## Image source de l'herbe, extraite une fois pour toutes.
-var _grass_img: Image = null
-
-## Tuiles désignées par le joueur, lues depuis la sim.
 var designations: PackedByteArray
 
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_grass_img = SPR_GRASS.atlas.get_image()
+	# Fond : herbe partout (y compris sous l'eau, dont les bordures sont
+	# transparentes et laissent voir l'herbe en dessous).
+	_tilemap_ground = TileMapLayer.new()
+	_tilemap_ground.tile_set = TILESET_TERRAIN
+	_tilemap_ground.show_behind_parent = true
+	_tilemap_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_tilemap_ground)
+	# Overlay eau : uniquement les cases WATER.
+	_tilemap_water = TileMapLayer.new()
+	_tilemap_water.tile_set = TILESET_TERRAIN
+	_tilemap_water.show_behind_parent = true
+	_tilemap_water.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_tilemap_water)
 
 
 func world_size() -> Vector2:
@@ -69,11 +79,8 @@ func world_size() -> Vector2:
 func _draw() -> void:
 	if sim == null or sim.map == null:
 		return
-
-	_ensure_terrain()
-	if _terrain_tex != null:
-		draw_texture(_terrain_tex, Vector2.ZERO)
-
+	_ensure_tilemap()
+	_draw_rocks()
 	_draw_resources()
 	_draw_designations()
 	_draw_props()
@@ -81,43 +88,44 @@ func _draw() -> void:
 	_draw_night()
 
 
-## Le terrain est statique : on ne reconstruit la texture que si la carte
-## a changé. Le compteur de version n'a de sens qu'à l'intérieur de la vie
-## d'un objet SimMap donné — deux cartes différentes peuvent parfaitement
-## porter le même numéro. On compare donc AUSSI l'identité de l'objet.
-func _ensure_terrain() -> void:
+## Repose les terrains dans le TileMapLayer quand la carte change. Les
+## cases rock ne sont pas transmises — dessinées en aplat par _draw_rocks
+## tant qu'un vrai tileset rock n'existe pas (dette 2b.3).
+func _ensure_tilemap() -> void:
 	var m := sim.map
-	if _terrain_tex != null and _terrain_map == m and _terrain_version == m.version:
+	if _tilemap_source == m and _tilemap_tiles_version == m.tiles_version:
 		return
-
-	var w := m.width * TILE_PX
-	var h := m.height * TILE_PX
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-
+	_tilemap_ground.clear()
+	_tilemap_water.clear()
+	# Herbe partout où le terrain n'est pas rock (l'eau reçoit aussi de
+	# l'herbe en fond : l'overlay water par-dessus la masque avec ses
+	# tuiles pleines, et laisse voir l'herbe sous ses bordures transparentes).
+	var grass_cells: Array[Vector2i] = []
+	var water_cells: Array[Vector2i] = []
 	for y in m.height:
 		for x in m.width:
-			var i := y * m.width + x
-			_blit_tile(img, x, y, m.tiles[i])
-
-	_terrain_tex = ImageTexture.create_from_image(img)
-	_terrain_map = m
-	_terrain_version = m.version
-
-
-func _blit_tile(dst: Image, x: int, y: int, tile_type: int) -> void:
-	var dst_pos := Vector2i(x * TILE_PX, y * TILE_PX)
-	match tile_type:
-		Tiles.Type.GRASS:
-			dst.blit_rect(_grass_img, Rect2i(SPR_GRASS.region), dst_pos)
-		Tiles.Type.WATER:
-			dst.fill_rect(Rect2i(dst_pos, Vector2i(TILE_PX, TILE_PX)), COLOR_WATER)
-		Tiles.Type.ROCK:
-			dst.fill_rect(Rect2i(dst_pos, Vector2i(TILE_PX, TILE_PX)), COLOR_ROCK)
+			var t := m.tiles[y * m.width + x]
+			if t == Tiles.Type.ROCK:
+				continue
+			grass_cells.append(Vector2i(x, y))
+			if t == Tiles.Type.WATER:
+				water_cells.append(Vector2i(x, y))
+	_tilemap_ground.set_cells_terrain_connect(grass_cells, TERRAIN_SET, TERRAIN_GRASS, false)
+	_tilemap_water.set_cells_terrain_connect(water_cells, TERRAIN_SET, TERRAIN_WATER, false)
+	_tilemap_source = m
+	_tilemap_tiles_version = m.tiles_version
 
 
-## Arbres et baies. Les sprites peuvent dépasser en hauteur : on ancre en
-## bas de tuile pour que la base soit à la bonne case, et le haut peut
-## empiéter sur les tuiles nord — c'est ce qui donne du relief.
+func _draw_rocks() -> void:
+	var m := sim.map
+	for i in m.tiles.size():
+		if m.tiles[i] == Tiles.Type.ROCK:
+			var x := m.x_of(i)
+			var y := m.y_of(i)
+			draw_rect(Rect2(x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX), COLOR_ROCK)
+
+
+## Baies seulement. Les arbres sont désormais des Props (cf. _draw_props).
 func _draw_resources() -> void:
 	var m := sim.map
 	for i in m.resources.size():
@@ -142,9 +150,6 @@ func _draw_designations() -> void:
 			draw_rect(Rect2(dx, dy, TILE_PX, TILE_PX), COLOR_DESIGNATION)
 
 
-## Props triés par y : les entités du sud passent devant celles du nord.
-## Suffit tant qu'on ne mélange pas pawns et props dans le même tri —
-## le vrai z-sorting est repoussé (canopée qui déborde ≠ occlusion stricte).
 func _draw_props() -> void:
 	var m := sim.map
 	var sorted := sim.props.all.duplicate()
@@ -160,14 +165,12 @@ func _draw_prop(prop: Prop) -> void:
 	var spr := PropDefs.sprite(prop.kind)
 	if spr != null:
 		var pos := Vector2(bx, by)
-		# Ancrage bas : le sprite peut déborder au nord (canopée).
 		pos.y -= (spr.region.size.y - TILE_PX)
 		if not prop.built:
 			draw_texture(spr, pos, Color(1, 1, 1, 0.4))
 		else:
 			draw_texture(spr, pos)
 		return
-	# Placeholder rectangle pour les Props sans sprite (lit, feu).
 	var fp := prop.footprint()
 	var w := fp.x * TILE_PX - 4
 	var h := fp.y * TILE_PX - 4
@@ -183,8 +186,6 @@ func _draw_pawns() -> void:
 		_draw_state_dot(p, pos)
 
 
-## Marqueur d'état au-dessus du pawn. Placeholder : les icônes remplaceront
-## ces dots quand la DA arrivera.
 func _draw_state_dot(p: Pawn, pawn_pos: Vector2) -> void:
 	var color := _state_color(p.intent)
 	if color.a == 0.0:
@@ -213,9 +214,6 @@ func _draw_night() -> void:
 		draw_rect(Rect2(Vector2.ZERO, world_size()), veil)
 
 
-## Position en tuiles, fractionnaire : on interpole entre la tuile occupée
-## et la suivante. La sim, elle, ne connaît que des entiers, et ne saura
-## jamais que ce glissement existe (C1).
 func _pawn_position(p: Pawn) -> Vector2:
 	var from := Vector2(p.x, p.y)
 	if not p.is_moving():
@@ -225,9 +223,6 @@ func _pawn_position(p: Pawn) -> Vector2:
 	return from.lerp(to, float(p.move_ticks) / float(Pawn.MOVE_TICKS))
 
 
-## Décalage stable propre à un pawn : il ne dépend que de l'identifiant,
-## donc il ne bouge jamais et ne provoque aucun sautillement quand deux
-## pawns se croisent. Purement visuel — la sim l'ignore complètement.
 func _jitter(id: int) -> Vector2:
 	var a := float(id) * GOLDEN_ANGLE
 	return Vector2(cos(a), sin(a)) * JITTER_PX
